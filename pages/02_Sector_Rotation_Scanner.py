@@ -128,7 +128,7 @@ with st.expander("📘 New to Stock Markets? Read This 30-Second Guide First", e
         "- **Safety Reminder:** This is a **watchlist & research tool**, not guaranteed advice. Always use a stop-loss and start small."
     )
 
-# Core Sectoral Indices + Top Constituent Stocks for Drill-Down & Real Volume
+# Expanded NSE Sectoral & Thematic Baskets + Constituent Stocks
 SECTOR_CONSTITUENTS = {
     "NIFTY PSU BANK": {
         "index": "^CNXPSUBANK",
@@ -171,8 +171,40 @@ SECTOR_CONSTITUENTS = {
         "stocks": ["LT.NS", "BHARTIARTL.NS", "ADANIPORTS.NS", "ULTRACEMCO.NS", "GRASIM.NS", "SIEMENS.NS"],
     },
     "NIFTY FIN SERVICE": {
-        "index": "NIFTY_FIN_SERVICE.NS",
+        "index": "^CNXFIN",
         "stocks": ["BAJFINANCE.NS", "BAJAJFINSV.NS", "JIOFIN.NS", "CHOLAFIN.NS", "SHRIRAMFIN.NS", "PFC.NS"],
+    },
+    "NIFTY DEFENCE": {
+        "index": "^CNXDEFENCE",
+        "stocks": ["HAL.NS", "BEL.NS", "SOLARINDS.NS", "MAZDOCK.NS", "BDL.NS", "COCHINSHIP.NS"],
+    },
+    "NIFTY CONSUMER DURABLES": {
+        "index": "^CNXDURABLES",
+        "stocks": ["TITAN.NS", "HAVELLS.NS", "VOLTAS.NS", "DIXON.NS", "CROMPTON.NS", "AMBER.NS"],
+    },
+    "NIFTY MEDIA": {
+        "index": "^CNXMEDIA",
+        "stocks": ["SUNTV.NS", "ZEEL.NS", "PVRINOX.NS", "NAZARA.NS", "TV18BRDCST.NS", "DBCORP.NS"],
+    },
+    "NIFTY OIL & GAS": {
+        "index": "^CNXOILGAS",
+        "stocks": ["RELIANCE.NS", "ONGC.NS", "IOC.NS", "BPCL.NS", "GAIL.NS", "PETRONET.NS"],
+    },
+    "NIFTY CHEMICALS": {
+        "index": "^CNXCHEM",
+        "stocks": ["PIDILITIND.NS", "SRF.NS", "UPL.NS", "DEEPAKNTR.NS", "ATUL.NS", "AARTIIND.NS"],
+    },
+    "NIFTY CAPITAL GOODS": {
+        "index": "^CNXCAPGOODS",
+        "stocks": ["SIEMENS.NS", "ABB.NS", "CGPOWER.NS", "THERMAX.NS", "BHEL.NS", "CUMMINSIND.NS"],
+    },
+    "NIFTY TELECOM": {
+        "index": "^CNXTELECOM",
+        "stocks": ["BHARTIARTL.NS", "INDUSTOWER.NS", "IDEA.NS", "TATACOMM.NS", "HFCL.NS", "TEJASNET.NS"],
+    },
+    "NIFTY PSE": {
+        "index": "^CNXPSE",
+        "stocks": ["HAL.NS", "BEL.NS", "NTPC.NS", "POWERGRID.NS", "COALINDIA.NS", "PFC.NS"],
     },
 }
 
@@ -192,7 +224,8 @@ def _extract_ticker_df(raw_df, ticker):
 def fetch_drilldown_sector_data():
     all_tickers = ["^NSEI"]
     for info in SECTOR_CONSTITUENTS.values():
-        all_tickers.append(info["index"])
+        if info.get("index"):
+            all_tickers.append(info["index"])
         all_tickers.extend(info["stocks"])
     all_tickers = sorted(list(set(all_tickers)))
 
@@ -212,28 +245,11 @@ def fetch_drilldown_sector_data():
     stock_records = []
 
     for sector_name, info in SECTOR_CONSTITUENTS.items():
-        df_idx = _extract_ticker_df(raw, info["index"]).dropna(subset=["Close", "High", "Low"])
-        if len(df_idx) < 2:
-            continue
-
-        close_today = float(df_idx["Close"].iloc[-1])
-        close_prev = float(df_idx["Close"].iloc[-2])
-        high_today = float(df_idx["High"].iloc[-1])
-        low_today = float(df_idx["Low"].iloc[-1])
-
-        if close_prev == 0 or np.isnan(close_today) or np.isnan(close_prev):
-            continue
-
-        day_chg = ((close_today - close_prev) / close_prev) * 100
-        rel_strength = day_chg - nifty_chg
-        candle_range = high_today - low_today
-        close_pos = (
-            ((close_today - low_today) / candle_range) * 100
-            if candle_range > 0
-            else 50.0
-        )
-
         sector_rvols = []
+        sector_stock_chgs = []
+        sector_stock_close_pos = []
+        sector_stock_ltps = []
+
         for sym in info["stocks"]:
             df_s = _extract_ticker_df(raw, sym).dropna(subset=["Close", "High", "Low"])
             if len(df_s) < 2:
@@ -258,7 +274,11 @@ def fetch_drilldown_sector_data():
                 ((s_close - s_low) / s_range) * 100 if s_range > 0 else 50.0
             )
             s_rvol = round(s_vol / s_vol_avg, 2) if s_vol_avg > 0 and s_vol > 0 else 1.0
+
             sector_rvols.append(s_rvol)
+            sector_stock_chgs.append(s_chg)
+            sector_stock_close_pos.append(s_close_pos)
+            sector_stock_ltps.append(s_close)
 
             s_score = round(
                 float(np.clip((s_rs + 2.5) * 12, 0, 45))
@@ -296,6 +316,33 @@ def fetch_drilldown_sector_data():
                 "BoxSize": max(s_score, 15.0),
             })
 
+        # Prefer official index series if available; fallback to constituent basket average
+        df_idx = _extract_ticker_df(raw, info.get("index", "")).dropna(subset=["Close", "High", "Low"])
+        if len(df_idx) >= 2:
+            close_today = float(df_idx["Close"].iloc[-1])
+            close_prev = float(df_idx["Close"].iloc[-2])
+            high_today = float(df_idx["High"].iloc[-1])
+            low_today = float(df_idx["Low"].iloc[-1])
+            if close_prev != 0 and not any(np.isnan(x) for x in [close_today, close_prev, high_today, low_today]):
+                day_chg = ((close_today - close_prev) / close_prev) * 100
+                candle_range = high_today - low_today
+                close_pos = (
+                    ((close_today - low_today) / candle_range) * 100
+                    if candle_range > 0
+                    else 50.0
+                )
+                idx_ltp = round(close_today, 2)
+            else:
+                df_idx = pd.DataFrame()
+
+        if len(df_idx) < 2:
+            if not sector_stock_chgs:
+                continue
+            day_chg = float(np.mean(sector_stock_chgs))
+            close_pos = float(np.mean(sector_stock_close_pos)) if sector_stock_close_pos else 50.0
+            idx_ltp = round(float(np.mean(sector_stock_ltps)), 2) if sector_stock_ltps else 0.0
+
+        rel_strength = day_chg - nifty_chg
         avg_sector_rvol = round(float(np.mean(sector_rvols)), 2) if sector_rvols else 1.0
 
         rs_score = float(np.clip((rel_strength + 2.0) * 15, 0, 45))
@@ -314,7 +361,7 @@ def fetch_drilldown_sector_data():
 
         sector_records.append({
             "Sector": sector_name,
-            "LTP": round(close_today, 2),
+            "LTP": idx_ltp,
             "Day Change %": round(day_chg, 2),
             "RS vs Nifty %": round(rel_strength, 2),
             "Close Strength %": round(close_pos, 1),
