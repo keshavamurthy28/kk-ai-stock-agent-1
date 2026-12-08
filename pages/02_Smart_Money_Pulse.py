@@ -134,11 +134,25 @@ with st.expander("📘 Reverse-Engineering Secrets: How We Decode Who & How Mone
     )
 
 SECTOR_STOCKS = {
-    "Banking & Finance": ["SBIN.NS", "HDFCBANK.NS", "ICICIBANK.NS", "AXISBANK.NS", "KOTAKBANK.NS"],
-    "IT & Software": ["TCS.NS", "INFY.NS", "HCLTECH.NS", "WIPRO.NS", "TECHM.NS"],
-    "Automobiles": ["M&M.NS", "MARUTI.NS", "TATAMOTORS.NS", "BAJAJ-AUTO.NS"],
-    "Metals & Mining": ["TATASTEEL.NS", "HINDALCO.NS", "JSWSTEEL.NS"],
-    "Energy & Oil": ["RELIANCE.NS", "ONGC.NS", "NTPC.NS", "POWERGRID.NS"],
+    "Banking & Finance": ["HDFCBANK.NS", "ICICIBANK.NS", "AXISBANK.NS", "KOTAKBANK.NS", "INDUSINDBK.NS", "AUBANK.NS"],
+    "PSU Banks": ["SBIN.NS", "BANKBARODA.NS", "PNB.NS", "CANBK.NS", "UNIONBANK.NS", "INDIANB.NS"],
+    "Financial Services": ["BAJFINANCE.NS", "BAJAJFINSV.NS", "JIOFIN.NS", "CHOLAFIN.NS", "SHRIRAMFIN.NS", "PFC.NS"],
+    "IT & Software": ["TCS.NS", "INFY.NS", "HCLTECH.NS", "WIPRO.NS", "TECHM.NS", "MPHASIS.NS"],
+    "Defence": ["HAL.NS", "BEL.NS", "SOLARINDS.NS", "MAZDOCK.NS", "BDL.NS", "COCHINSHIP.NS"],
+    "Pharma & Healthcare": ["SUNPHARMA.NS", "CIPLA.NS", "DRREDDY.NS", "DIVISLAB.NS", "LUPIN.NS", "AUROPHARMA.NS"],
+    "Automobiles": ["M&M.NS", "MARUTI.NS", "TATAMOTORS.NS", "BAJAJ-AUTO.NS", "EICHERMOT.NS", "TVSMOTOR.NS"],
+    "FMCG": ["ITC.NS", "HINDUNILVR.NS", "NESTLEIND.NS", "BRITANNIA.NS", "TATACONSUM.NS", "VBL.NS"],
+    "Metals & Mining": ["TATASTEEL.NS", "HINDALCO.NS", "JSWSTEEL.NS", "VEDL.NS", "NMDC.NS", "NATIONALUM.NS"],
+    "Energy & Oil": ["RELIANCE.NS", "ONGC.NS", "NTPC.NS", "POWERGRID.NS", "COALINDIA.NS", "TATAPOWER.NS"],
+    "Oil & Gas": ["RELIANCE.NS", "ONGC.NS", "IOC.NS", "BPCL.NS", "GAIL.NS", "PETRONET.NS"],
+    "Realty": ["DLF.NS", "MACROTECH.NS", "GODREJPROP.NS", "OBEROIRLTY.NS", "PRESTIGE.NS", "PHOENIXLTD.NS"],
+    "Infrastructure": ["LT.NS", "BHARTIARTL.NS", "ADANIPORTS.NS", "ULTRACEMCO.NS", "GRASIM.NS", "SIEMENS.NS"],
+    "Consumer Durables": ["TITAN.NS", "HAVELLS.NS", "VOLTAS.NS", "DIXON.NS", "CROMPTON.NS", "AMBER.NS"],
+    "Media": ["SUNTV.NS", "ZEEL.NS", "PVRINOX.NS", "NAZARA.NS", "TV18BRDCST.NS", "DBCORP.NS"],
+    "Chemicals": ["PIDILITIND.NS", "SRF.NS", "UPL.NS", "DEEPAKNTR.NS", "ATUL.NS", "AARTIIND.NS"],
+    "Capital Goods": ["SIEMENS.NS", "ABB.NS", "CGPOWER.NS", "THERMAX.NS", "BHEL.NS", "CUMMINSIND.NS"],
+    "Telecom": ["BHARTIARTL.NS", "INDUSTOWER.NS", "IDEA.NS", "TATACOMM.NS", "HFCL.NS", "TEJASNET.NS"],
+    "PSE": ["HAL.NS", "BEL.NS", "NTPC.NS", "POWERGRID.NS", "COALINDIA.NS", "PFC.NS"],
 }
 
 
@@ -203,118 +217,125 @@ def _reverse_engineer_footprint(
 
 @st.cache_data(ttl=60)
 def fetch_smart_money_pulse():
-    all_syms = [s for stocks in SECTOR_STOCKS.values() for s in stocks]
+    all_syms = sorted(list({s for stocks in SECTOR_STOCKS.values() for s in stocks}))
     raw_1d = yf.download(
         all_syms, period="5d", interval="1d", group_by="ticker", progress=False, auto_adjust=True
     )
     raw_15m = yf.download(
         all_syms, period="5d", interval="15m", group_by="ticker", progress=False, auto_adjust=True
     )
-    rows = []
 
+    # Compute per-stock metrics once so overlapping sector baskets stay fast and consistent
+    stock_metrics_cache = {}
+    for sym in all_syms:
+        df = _extract_ticker_df(raw_1d, sym).dropna(subset=["Close", "High", "Low", "Open"])
+        if len(df) < 2:
+            continue
+
+        close_now = float(df["Close"].iloc[-1])
+        open_now = float(df["Open"].iloc[-1])
+        close_prev = float(df["Close"].iloc[-2])
+        high_now = float(df["High"].iloc[-1])
+        low_now = float(df["Low"].iloc[-1])
+
+        if close_prev == 0 or any(np.isnan(x) for x in [close_now, open_now, close_prev, high_now, low_now]):
+            continue
+
+        vol_now = float(df["Volume"].iloc[-1]) if "Volume" in df and pd.notna(df["Volume"].iloc[-1]) else 0.0
+        vol_hist = df["Volume"].iloc[:-1].dropna() if "Volume" in df and len(df) > 2 else pd.Series(dtype=float)
+        vol_avg = float(vol_hist.mean()) if not vol_hist.empty else vol_now
+
+        chg_pct = ((close_now - close_prev) / close_prev) * 100.0
+        gap_pct = ((open_now - close_prev) / close_prev) * 100.0
+        intraday_drive_pct = ((close_now - open_now) / max(open_now, 0.01)) * 100.0
+        rvol = round(vol_now / vol_avg, 2) if vol_avg > 0 and vol_now > 0 else 1.0
+        rng = high_now - low_now
+        close_pos = ((close_now - low_now) / rng) * 100.0 if rng > 0 else 50.0
+
+        # Intraday 15m reverse-engineering: Buy-Bar vs Sell-Bar turnover & Peak Session Window
+        df_intra = _extract_ticker_df(raw_15m, sym).dropna(subset=["Close", "Open"])
+        buy_cr = 0.0
+        sell_cr = 0.0
+        peak_window = "Opening Bell (9:15–10:30)"
+        if not df_intra.empty:
+            idx_ist = pd.to_datetime(df_intra.index)
+            if idx_ist.tz is None:
+                idx_ist = idx_ist.tz_localize("Asia/Kolkata")
+            else:
+                idx_ist = idx_ist.tz_convert("Asia/Kolkata")
+            df_intra = df_intra.copy()
+            df_intra.index = idx_ist
+            latest_session = df_intra.index.date[-1]
+            day_bars = df_intra[df_intra.index.date == latest_session]
+            if not day_bars.empty and "Volume" in day_bars.columns:
+                bar_cr = (day_bars["Close"] * day_bars["Volume"]) / 1e7
+                buy_cr = float(bar_cr[day_bars["Close"] >= day_bars["Open"]].sum())
+                sell_cr = float(bar_cr[day_bars["Close"] < day_bars["Open"]].sum())
+
+                peak_ts = bar_cr.idxmax()
+                hr_min = peak_ts.hour * 60 + peak_ts.minute
+                if hr_min < 10 * 60 + 30:
+                    peak_window = f"Opening Hour ({peak_ts.strftime('%H:%M')} IST)"
+                elif hr_min < 14 * 60 + 15:
+                    peak_window = f"Mid-Session ({peak_ts.strftime('%H:%M')} IST)"
+                else:
+                    peak_window = f"Closing Hour ({peak_ts.strftime('%H:%M')} IST)"
+
+        net_bar_delta_cr = round(buy_cr - sell_cr, 2)
+        turnover_cr = (close_now * vol_now) / 1e7
+        abnormal_ratio = max(rvol - 0.85, 0.1) if rvol > 1.0 else 0.15
+        direction = 1 if chg_pct >= 0 else -1
+        est_flow_cr = round(direction * turnover_cr * abnormal_ratio * 0.12, 2)
+
+        carry_score = round(
+            float(np.clip((chg_pct + 2.5) * 12, 0, 45))
+            + float((close_pos / 100.0) * 35)
+            + float(np.clip(rvol * 10, 0, 20)),
+            1,
+        )
+
+        footprint_tag, mechanism_note = _reverse_engineer_footprint(
+            chg_pct, gap_pct, intraday_drive_pct, rvol, close_pos, peak_window
+        )
+
+        if est_flow_cr >= 0:
+            ref_entry = round(close_now * 0.996, 2)
+            ref_sl = round(close_now * 0.982, 2)
+            ref_t1 = round(close_now * 1.021, 2)
+            ref_t2 = round(close_now * 1.038, 2)
+        else:
+            ref_entry = round(close_now * 1.003, 2)
+            ref_sl = round(close_now * 1.016, 2)
+            ref_t1 = round(close_now * 0.980, 2)
+            ref_t2 = round(close_now * 0.962, 2)
+
+        stock_metrics_cache[sym] = {
+            "Symbol": sym.replace(".NS", ""),
+            "Price": round(close_now, 2),
+            "Change %": round(chg_pct, 2),
+            "Gap %": round(gap_pct, 2),
+            "Intraday Drive %": round(intraday_drive_pct, 2),
+            "Est. Flow (Cr)": est_flow_cr,
+            "Buy vs Sell Bar (Cr)": net_bar_delta_cr,
+            "RVOL": rvol,
+            "Close Strength %": round(close_pos, 1),
+            "Carry Score": carry_score,
+            "Peak Activity": peak_window,
+            "Who & How (Footprint)": footprint_tag,
+            "Reverse-Engineered Mechanism": mechanism_note,
+            "Ref_Entry": ref_entry,
+            "Ref_SL": ref_sl,
+            "Ref_T1": ref_t1,
+            "Ref_T2": ref_t2,
+        }
+
+    rows = []
     for sector, syms in SECTOR_STOCKS.items():
         for sym in syms:
-            df = _extract_ticker_df(raw_1d, sym).dropna(subset=["Close", "High", "Low", "Open"])
-            if len(df) < 2:
+            base = stock_metrics_cache.get(sym)
+            if base is None:
                 continue
-
-            close_now = float(df["Close"].iloc[-1])
-            open_now = float(df["Open"].iloc[-1])
-            close_prev = float(df["Close"].iloc[-2])
-            high_now = float(df["High"].iloc[-1])
-            low_now = float(df["Low"].iloc[-1])
-
-            if close_prev == 0 or any(np.isnan(x) for x in [close_now, open_now, close_prev, high_now, low_now]):
-                continue
-
-            vol_now = float(df["Volume"].iloc[-1]) if "Volume" in df and pd.notna(df["Volume"].iloc[-1]) else 0.0
-            vol_hist = df["Volume"].iloc[:-1].dropna() if "Volume" in df and len(df) > 2 else pd.Series(dtype=float)
-            vol_avg = float(vol_hist.mean()) if not vol_hist.empty else vol_now
-
-            chg_pct = ((close_now - close_prev) / close_prev) * 100.0
-            gap_pct = ((open_now - close_prev) / close_prev) * 100.0
-            intraday_drive_pct = ((close_now - open_now) / max(open_now, 0.01)) * 100.0
-            rvol = round(vol_now / vol_avg, 2) if vol_avg > 0 and vol_now > 0 else 1.0
-            rng = high_now - low_now
-            close_pos = ((close_now - low_now) / rng) * 100.0 if rng > 0 else 50.0
-
-            # Intraday 15m reverse-engineering: Buy-Bar vs Sell-Bar turnover & Peak Session Window
-            df_intra = _extract_ticker_df(raw_15m, sym).dropna(subset=["Close", "Open"])
-            buy_cr = 0.0
-            sell_cr = 0.0
-            peak_window = "Opening Bell (9:15–10:30)"
-            if not df_intra.empty:
-                idx_ist = pd.to_datetime(df_intra.index)
-                if idx_ist.tz is None:
-                    idx_ist = idx_ist.tz_localize("Asia/Kolkata")
-                else:
-                    idx_ist = idx_ist.tz_convert("Asia/Kolkata")
-                df_intra = df_intra.copy()
-                df_intra.index = idx_ist
-                latest_session = df_intra.index.date[-1]
-                day_bars = df_intra[df_intra.index.date == latest_session]
-                if not day_bars.empty and "Volume" in day_bars.columns:
-                    bar_cr = (day_bars["Close"] * day_bars["Volume"]) / 1e7
-                    buy_cr = float(bar_cr[day_bars["Close"] >= day_bars["Open"]].sum())
-                    sell_cr = float(bar_cr[day_bars["Close"] < day_bars["Open"]].sum())
-
-                    peak_ts = bar_cr.idxmax()
-                    hr_min = peak_ts.hour * 60 + peak_ts.minute
-                    if hr_min < 10 * 60 + 30:
-                        peak_window = f"Opening Hour ({peak_ts.strftime('%H:%M')} IST)"
-                    elif hr_min < 14 * 60 + 15:
-                        peak_window = f"Mid-Session ({peak_ts.strftime('%H:%M')} IST)"
-                    else:
-                        peak_window = f"Closing Hour ({peak_ts.strftime('%H:%M')} IST)"
-
-            net_bar_delta_cr = round(buy_cr - sell_cr, 2)
-            turnover_cr = (close_now * vol_now) / 1e7
-            abnormal_ratio = max(rvol - 0.85, 0.1) if rvol > 1.0 else 0.15
-            direction = 1 if chg_pct >= 0 else -1
-            est_flow_cr = round(direction * turnover_cr * abnormal_ratio * 0.12, 2)
-
-            carry_score = round(
-                float(np.clip((chg_pct + 2.5) * 12, 0, 45))
-                + float((close_pos / 100.0) * 35)
-                + float(np.clip(rvol * 10, 0, 20)),
-                1,
-            )
-
-            footprint_tag, mechanism_note = _reverse_engineer_footprint(
-                chg_pct, gap_pct, intraday_drive_pct, rvol, close_pos, peak_window
-            )
-
-            if est_flow_cr >= 0:
-                ref_entry = round(close_now * 0.996, 2)
-                ref_sl = round(close_now * 0.982, 2)
-                ref_t1 = round(close_now * 1.021, 2)
-                ref_t2 = round(close_now * 1.038, 2)
-            else:
-                ref_entry = round(close_now * 1.003, 2)
-                ref_sl = round(close_now * 1.016, 2)
-                ref_t1 = round(close_now * 0.980, 2)
-                ref_t2 = round(close_now * 0.962, 2)
-
-            rows.append({
-                "Symbol": sym.replace(".NS", ""),
-                "Sector": sector,
-                "Price": round(close_now, 2),
-                "Change %": round(chg_pct, 2),
-                "Gap %": round(gap_pct, 2),
-                "Intraday Drive %": round(intraday_drive_pct, 2),
-                "Est. Flow (Cr)": est_flow_cr,
-                "Buy vs Sell Bar (Cr)": net_bar_delta_cr,
-                "RVOL": rvol,
-                "Close Strength %": round(close_pos, 1),
-                "Carry Score": carry_score,
-                "Peak Activity": peak_window,
-                "Who & How (Footprint)": footprint_tag,
-                "Reverse-Engineered Mechanism": mechanism_note,
-                "Ref_Entry": ref_entry,
-                "Ref_SL": ref_sl,
-                "Ref_T1": ref_t1,
-                "Ref_T2": ref_t2,
-            })
+            rows.append({"Sector": sector, **base})
 
     if not rows:
         return pd.DataFrame()
@@ -426,12 +447,15 @@ df_pulse = fetch_smart_money_pulse()
 if not df_pulse.empty:
     strict_flow = flow_mode.startswith("Strict")
 
-    inflow = df_pulse[df_pulse["Est. Flow (Cr)"] > 0]["Est. Flow (Cr)"].sum()
-    outflow = abs(df_pulse[df_pulse["Est. Flow (Cr)"] < 0]["Est. Flow (Cr)"].sum())
+    # Deduplicate by Symbol for market-wide totals and top picks so overlapping sectors aren't double-counted
+    df_unique = df_pulse.drop_duplicates(subset=["Symbol"], keep="first").reset_index(drop=True)
+
+    inflow = df_unique[df_unique["Est. Flow (Cr)"] > 0]["Est. Flow (Cr)"].sum()
+    outflow = abs(df_unique[df_unique["Est. Flow (Cr)"] < 0]["Est. Flow (Cr)"].sum())
     net_bias = inflow - outflow
 
-    top_in_row = df_pulse.iloc[0]
-    top_out_row = df_pulse.sort_values(by="Est. Flow (Cr)", ascending=True).iloc[0]
+    top_in_row = df_unique.sort_values(by="Est. Flow (Cr)", ascending=False).iloc[0]
+    top_out_row = df_unique.sort_values(by="Est. Flow (Cr)", ascending=True).iloc[0]
 
     # Sector-level net flow aggregation to reveal where capital is leaving vs entering
     sec_flow = (
@@ -473,8 +497,8 @@ if not df_pulse.empty:
 
     # 1. DEDICATED TOP 2 GREEN (INFLOW) & TOP 2 RED (OUTFLOW) PICKS WITH MECHANISM
     st.subheader("⭐ Smart Money Top 2 Green (Inflow) & Top 2 Red (Outflow) Picks")
-    green_pool = df_pulse[df_pulse["Est. Flow (Cr)"] > 0].copy()
-    red_pool = df_pulse[df_pulse["Est. Flow (Cr)"] < 0].copy()
+    green_pool = df_unique[df_unique["Est. Flow (Cr)"] > 0].copy()
+    red_pool = df_unique[df_unique["Est. Flow (Cr)"] < 0].copy()
 
     if strict_flow:
         strict_green = green_pool[(green_pool["RVOL"] >= 1.15) & (green_pool["Close Strength %"] >= 55.0)]
@@ -559,8 +583,8 @@ if not df_pulse.empty:
         "Left nodes show sectors losing capital (Red), middle bridge shows active capital reallocation, and right nodes show sectors & top stocks absorbing the inflow (Green)."
     )
 
-    outflow_stocks = df_pulse[df_pulse["Est. Flow (Cr)"] < 0].sort_values(by="Est. Flow (Cr)", ascending=True).head(6)
-    inflow_stocks = df_pulse[df_pulse["Est. Flow (Cr)"] > 0].sort_values(by="Est. Flow (Cr)", ascending=False).head(8)
+    outflow_stocks = df_unique[df_unique["Est. Flow (Cr)"] < 0].sort_values(by="Est. Flow (Cr)", ascending=True).head(6)
+    inflow_stocks = df_unique[df_unique["Est. Flow (Cr)"] > 0].sort_values(by="Est. Flow (Cr)", ascending=False).head(8)
 
     if not outflow_stocks.empty and not inflow_stocks.empty:
         out_labels = [f"🔴 {r['Symbol']} ({r['Sector']})" for _, r in outflow_stocks.iterrows()]
@@ -673,7 +697,7 @@ if not df_pulse.empty:
     chosen_sector = st.selectbox("Filter Ledger by Sector:", sector_options, index=0)
 
     df_view = (
-        df_pulse
+        df_unique
         if chosen_sector == "All Sectors"
         else df_pulse[df_pulse["Sector"] == chosen_sector].reset_index(drop=True)
     )
