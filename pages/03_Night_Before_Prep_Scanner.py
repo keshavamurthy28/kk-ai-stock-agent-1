@@ -336,3 +336,5 @@ else:
                             f"₹{row['Advance_Buy']:,.2f} | SL: ₹{row['Stop_Loss']:,.2f} | T1: ₹{row['Target_1']:,.2f}"
                         )
             st.markdown("---")
+from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("Night_Before_Prep_Scanner")
