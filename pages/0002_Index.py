@@ -1,12 +1,21 @@
+from __future__ import annotations
+
+import base64
 from datetime import date, datetime, time as dt_time, timedelta
+import json
 import math
 import os
+from pathlib import Path
 import time
+from typing import Any
+from zoneinfo import ZoneInfo
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import pytz
+import requests
 import streamlit as st
 import yfinance as yf
 
@@ -15,6 +24,7 @@ st.set_page_config(
     layout="wide",
 )
 
+IST_ZONE = ZoneInfo("Asia/Kolkata")
 ist = pytz.timezone("Asia/Kolkata")
 now_ist = datetime.now(ist)
 current_time = now_ist.time()
@@ -23,8 +33,31 @@ is_market_open = (
     and dt_time(9, 15) <= current_time <= dt_time(15, 30)
 )
 
+PAGE_KEY = "0002_Index"
 ADVANCE_ALERT_POINTS = 40.0
 LOT_SIZE = 65
+AUTO_RECORD_SECONDS = 300  # 5 minutes
+TRACKER_CSV_PATH = Path("data/market_tracker_log.csv")
+
+TRACKER_COLUMNS = [
+    "recorded_at_ist",
+    "bucket_ist",
+    "page",
+    "category",
+    "symbol",
+    "ltp",
+    "change_pct",
+    "pcr",
+    "max_pain",
+    "verdict",
+    "strike",
+    "opt_type",
+    "entry",
+    "sl",
+    "t1",
+    "t2",
+    "source",
+]
 
 
 def _next_weekday_on_or_after(start_date: date, target_weekday: int) -> date:
@@ -348,6 +381,203 @@ def fetch_kite_option_chain(
 
 
 # ---------------------------------------------------------
+# TRACKER & PROFIT ANALYSER AUTO-RECORD HELPERS
+# ---------------------------------------------------------
+def _five_min_bucket(dt_ist: datetime) -> str:
+    floored_min = (dt_ist.minute // 5) * 5
+    return dt_ist.replace(minute=floored_min, second=0, microsecond=0).strftime("%Y-%m-%d %H:%M")
+
+
+def _load_tracker_df() -> pd.DataFrame:
+    if "market_tracker_df" in st.session_state and isinstance(st.session_state["market_tracker_df"], pd.DataFrame):
+        df = st.session_state["market_tracker_df"].copy()
+    elif TRACKER_CSV_PATH.exists():
+        df = pd.read_csv(TRACKER_CSV_PATH)
+    else:
+        df = pd.DataFrame(columns=TRACKER_COLUMNS)
+
+    for col in TRACKER_COLUMNS:
+        if col not in df.columns:
+            df[col] = None
+    return df[TRACKER_COLUMNS]
+
+
+def _sync_tracker_to_github(df: pd.DataFrame, commit_msg: str) -> bool:
+    """Optional GitHub persistence when GITHUB_TOKEN is configured in Streamlit secrets."""
+    try:
+        token = st.secrets.get("GITHUB_TOKEN")
+        repo = st.secrets.get("GITHUB_REPO", "keshavamurthy28/kk-ai-stock-agent-1")
+        branch = st.secrets.get("GITHUB_BRANCH", "main")
+        gh_path = st.secrets.get("GITHUB_TRACKER_PATH", "data/market_tracker_log.csv")
+    except Exception:
+        return False
+
+    if not token:
+        return False
+
+    url = f"https://api.github.com/repos/{repo}/contents/{gh_path}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+    }
+    sha = None
+    get_res = requests.get(url, headers=headers, params={"ref": branch}, timeout=10)
+    if get_res.status_code == 200:
+        sha = get_res.json().get("sha")
+
+    encoded = base64.b64encode(df.to_csv(index=False).encode("utf-8")).decode("utf-8")
+    payload: dict[str, Any] = {
+        "message": commit_msg,
+        "content": encoded,
+        "branch": branch,
+    }
+    if sha:
+        payload["sha"] = sha
+
+    put_res = requests.put(url, headers=headers, json=payload, timeout=15)
+    return put_res.status_code in (200, 201)
+
+
+def _sync_index_to_profit_analyser(
+    intel_data: dict,
+    entry_p: float,
+    sl_p: float,
+    t1_p: float,
+    t2_p: float,
+    qty: int,
+    bucket: str,
+    log_to_ledger: bool,
+) -> None:
+    """Syncs active setup to live_scanner_picks and optionally logs a trade row for Profit Analyser."""
+    is_buy = intel_data["OptType"] in ("CE", "PE")
+    picks_store = st.session_state.setdefault("live_scanner_picks", {})
+
+    if is_buy:
+        contract_sym = f"NIFTY_{intel_data['Strike']}_{intel_data['OptType']}"
+        picks_store["Index Options Layman Guide"] = [
+            {
+                "symbol": contract_sym,
+                "side": "BUY",
+                "entry": float(entry_p),
+                "sl": float(sl_p),
+                "t1": float(t1_p),
+                "t2": float(t2_p),
+                "qty": int(qty),
+                "expiry": intel_data["Expiry"],
+                "notes": f"{intel_data['Verdict']} | {intel_data['Expiry']} | Score {intel_data['Score']:+d}",
+            }
+        ]
+
+        if log_to_ledger:
+            trades = st.session_state.setdefault("profit_analyser_trades", [])
+            trade_id = f"{PAGE_KEY}_{bucket}_{contract_sym}"
+            existing_ids = {t.get("trade_id") for t in trades if isinstance(t, dict)}
+            if trade_id not in existing_ids:
+                trades.append(
+                    {
+                        "trade_id": trade_id,
+                        "recorded_at_ist": datetime.now(IST_ZONE).strftime("%Y-%m-%d %H:%M:%S"),
+                        "bucket_ist": bucket,
+                        "source_page": PAGE_KEY,
+                        "symbol": contract_sym,
+                        "side": "BUY",
+                        "qty": int(qty),
+                        "entry": float(entry_p),
+                        "sl": float(sl_p),
+                        "t1": float(t1_p),
+                        "t2": float(t2_p),
+                        "spot": float(intel_data["Spot"]),
+                        "pcr": float(intel_data["PCR"]),
+                        "max_pain": float(intel_data["MaxPain"]),
+                        "status": "AUTO_TRACKED",
+                    }
+                )
+    else:
+        picks_store["Index Options Layman Guide"] = []
+
+
+def auto_record_index_snapshot(
+    intel_data: dict,
+    entry_p: float,
+    sl_p: float,
+    t1_p: float,
+    t2_p: float,
+    qty: int,
+    force_outside_hours: bool = False,
+    log_to_profit_analyser: bool = True,
+) -> tuple[bool, str]:
+    """
+    Records one 5-minute snapshot during IST market hours (09:15-15:30, Mon-Fri)
+    while this page is open, and updates Profit Analyser session structures.
+    """
+    now_z = datetime.now(IST_ZONE)
+    bucket = _five_min_bucket(now_z)
+    market_open_now = now_z.weekday() < 5 and dt_time(9, 15) <= now_z.time() <= dt_time(15, 30)
+
+    if not force_outside_hours and not market_open_now:
+        return False, f"Market closed (09:15–15:30 IST). Current IST: {now_z:%H:%M:%S}. No market-hours write."
+
+    symbol_tag = f"NIFTY_{intel_data['Strike']}_{intel_data['OptType']}"
+    df = _load_tracker_df()
+    duplicate = (
+        (df["bucket_ist"] == bucket)
+        & (df["page"] == PAGE_KEY)
+        & (df["symbol"] == symbol_tag)
+    ).any()
+
+    _sync_index_to_profit_analyser(
+        intel_data=intel_data,
+        entry_p=entry_p,
+        sl_p=sl_p,
+        t1_p=t1_p,
+        t2_p=t2_p,
+        qty=qty,
+        bucket=bucket,
+        log_to_ledger=log_to_profit_analyser,
+    )
+
+    if duplicate:
+        return False, f"Already recorded `{symbol_tag}` for `{bucket} IST`."
+
+    new_row = pd.DataFrame(
+        [
+            {
+                "recorded_at_ist": now_z.strftime("%Y-%m-%d %H:%M:%S"),
+                "bucket_ist": bucket,
+                "page": PAGE_KEY,
+                "category": "Index & Options",
+                "symbol": symbol_tag,
+                "ltp": float(intel_data["Spot"]),
+                "change_pct": float(intel_data["Change"]),
+                "pcr": float(intel_data["PCR"]),
+                "max_pain": float(intel_data["MaxPain"]),
+                "verdict": intel_data["Verdict"],
+                "strike": int(intel_data["Strike"]),
+                "opt_type": intel_data["OptType"],
+                "entry": float(entry_p),
+                "sl": float(sl_p),
+                "t1": float(t1_p),
+                "t2": float(t2_p),
+                "source": intel_data["OCSource"],
+            }
+        ],
+        columns=TRACKER_COLUMNS,
+    )
+
+    updated = pd.concat([df, new_row], ignore_index=True)
+    TRACKER_CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
+    updated.to_csv(TRACKER_CSV_PATH, index=False)
+    st.session_state["market_tracker_df"] = updated
+
+    synced_gh = _sync_tracker_to_github(
+        updated,
+        commit_msg=f"Auto-track {PAGE_KEY} | {symbol_tag} @ {bucket} IST",
+    )
+    gh_suffix = " + GitHub CSV" if synced_gh else ""
+    return True, f"Recorded `{symbol_tag}` for `{bucket} IST` to Tracker & Profit Analyser{gh_suffix}."
+
+
+# ---------------------------------------------------------
 # SIDEBAR: KITE CONNECTION & ACTIVE EXPIRIES
 # ---------------------------------------------------------
 active_expiries = get_active_nifty_expiries(now_ist.date().isoformat())
@@ -381,6 +611,19 @@ with st.sidebar:
             st.session_state["kite_request_token"] = k_req.strip()
             st.cache_data.clear()
             st.rerun()
+
+    st.divider()
+    st.header("📡 Auto-Tracker & Profit Analyser")
+    log_to_pa = st.toggle(
+        "Push to Profit Analyser",
+        value=True,
+        help="Logs active CE/PE setups into Profit Analyser session data on each 5-min market-hours tick.",
+    )
+    force_outside = st.checkbox(
+        "Test recording outside market hours",
+        value=False,
+        help="Allow recording outside 09:15–15:30 IST while testing.",
+    )
 
 # ---------------------------------------------------------
 # HEADER & LIVE REFRESH BAR
@@ -1023,20 +1266,31 @@ else:
     is_same_day_expiry = days_to_expiry == 0
     exit_cutoff_time = "2:00 PM IST (before sharp expiry decay)" if is_same_day_expiry else "3:00 PM IST (intraday exit)"
 
-    if is_buy_signal:
-        st.session_state.setdefault("live_scanner_picks", {})["Index Options Alpha Sniper"] = [
-            {
-                "symbol": f"NIFTY_{intel['Strike']}_{intel['OptType']}",
-                "side": "BUY",
-                "entry": float(entry_p),
-                "sl": float(sl_p),
-                "t1": float(goal_exit_prem),
-                "t2": float(round(goal_exit_prem * 1.15, 2)),
-                "notes": f"{intel['Verdict']} | Tgt ({selected_target_pct:+.1f}%) | SL ({sl_pct:+.1f}%)",
-            }
-        ]
+    # 5-minute open-page auto-recording fragment into Tracker & Profit Analyser
+    def _run_index_auto_record() -> None:
+        recorded, status_msg = auto_record_index_snapshot(
+            intel_data=intel,
+            entry_p=entry_p,
+            sl_p=sl_p,
+            t1_p=goal_exit_prem,
+            t2_p=round(goal_exit_prem * 1.15, 2),
+            qty=selected_qty,
+            force_outside_hours=force_outside,
+            log_to_profit_analyser=log_to_pa,
+        )
+        if recorded:
+            st.success(f"📡 Auto-Recorded (5m): {status_msg}")
+        else:
+            st.caption(f"📡 Auto-Tracker (5m): {status_msg}")
+
+    if hasattr(st, "fragment"):
+        @st.fragment(run_every=AUTO_RECORD_SECONDS)
+        def _index_tracker_fragment() -> None:
+            _run_index_auto_record()
+
+        _index_tracker_fragment()
     else:
-        st.session_state.setdefault("live_scanner_picks", {})["Index Options Alpha Sniper"] = []
+        _run_index_auto_record()
 
     st.markdown("### 🎯 Top Action Table: What to Trade, Lots Needed & How to Book Profit")
     st.caption(
@@ -1138,6 +1392,19 @@ else:
         f"PCR: {intel['PCR']} • Max Pain: ₹{intel['MaxPain']:,.0f} • Source: {intel['OCSource']}"
     )
     render_kite_colored_chain(intel["ChainDF"])
+
+    with st.expander("📋 Auto-Recorded Index Log & Profit Analyser Payload"):
+        t_df = _load_tracker_df()
+        st.dataframe(
+            t_df[t_df["page"] == PAGE_KEY].sort_values("recorded_at_ist", ascending=False).head(20),
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.caption("Live Profit Analyser Picks (`live_scanner_picks['Index Options Layman Guide']`):")
+        st.code(
+            json.dumps(st.session_state.get("live_scanner_picks", {}).get("Index Options Layman Guide", []), indent=2),
+            language="json",
+        )
 
 if live_stream and is_market_open:
     time.sleep(15)
