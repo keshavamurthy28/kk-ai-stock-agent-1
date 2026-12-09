@@ -379,3 +379,5 @@ else:
                 )
                 st.plotly_chart(fig, use_container_width=True, config={"scrollZoom": True})
             st.markdown("---")
+            from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("Bearish")
