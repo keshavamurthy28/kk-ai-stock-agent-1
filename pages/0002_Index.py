@@ -16,11 +16,12 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import pytz
 import requests
+from scipy.stats import norm
 import streamlit as st
 import yfinance as yf
 
 st.set_page_config(
-    page_title="Nifty Options Layman Guide | ₹5,000 Goal & Expiry Alert",
+    page_title="Nifty Options Layman Guide | Delta, Theta & Risk Guardrails",
     layout="wide",
 )
 
@@ -35,6 +36,8 @@ is_market_open = (
 
 PAGE_KEY = "0002_Index"
 ADVANCE_ALERT_POINTS = 40.0
+MIN_ROOM_TO_FENCE_PTS = 15.0
+MIN_CONVICTION_SCORE = 35
 LOT_SIZE = 65
 AUTO_RECORD_SECONDS = 300  # 5 minutes
 TRACKER_CSV_PATH = Path("data/market_tracker_log.csv")
@@ -103,7 +106,6 @@ def get_active_nifty_expiries(today_iso: str) -> list[dict]:
     today_date = date.fromisoformat(today_iso)
     candidate_map: dict[date, bool] = {}
 
-    # Upcoming Tuesdays (Nifty weekly/monthly cycle)
     cursor = _next_weekday_on_or_after(today_date, 1)
     for _ in range(8):
         last_tue = _last_weekday_of_month(cursor.year, cursor.month, 1)
@@ -111,7 +113,6 @@ def get_active_nifty_expiries(today_iso: str) -> list[dict]:
         candidate_map[last_tue] = True
         cursor += timedelta(days=7)
 
-    # Longer-dated monthly / quarterly checkpoints
     for m_offset in range(1, 13):
         yr = today_date.year + (today_date.month - 1 + m_offset) // 12
         mo = (today_date.month - 1 + m_offset) % 12 + 1
@@ -129,6 +130,74 @@ def get_active_nifty_expiries(today_iso: str) -> list[dict]:
             "label": _format_expiry_label(d, today_date, is_monthly=is_m),
         })
     return results
+
+
+# ---------------------------------------------------------
+# BLACK-SCHOLES DELTA & THETA ENGINE
+# ---------------------------------------------------------
+def compute_bs_greeks(
+    spot: float,
+    strike: float,
+    dte_days: int,
+    opt_type: str,
+    iv_pct: float = 16.0,
+    rate: float = 0.065,
+) -> dict[str, float]:
+    """
+    Computes Black-Scholes Delta and per-calendar-day Theta (in ₹ per share).
+    Uses a minimum time floor for 0-DTE intraday contracts so expiry-day math stays stable.
+    """
+    opt = (opt_type or "CE").upper()
+    if opt not in ("CE", "PE"):
+        opt = "CE"
+
+    sigma = max(float(iv_pct) / 100.0, 0.08)
+    effective_days = max(float(dte_days), 0.35)
+    t_years = effective_days / 365.0
+    sqrt_t = math.sqrt(t_years)
+
+    if spot <= 0 or strike <= 0:
+        return {"delta": 0.5 if opt == "CE" else -0.5, "theta_day": 0.0}
+
+    d1 = (math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * t_years) / (sigma * sqrt_t)
+    d2 = d1 - sigma * sqrt_t
+
+    if opt == "CE":
+        delta = float(norm.cdf(d1))
+        theta_annual = (
+            -(spot * norm.pdf(d1) * sigma) / (2.0 * sqrt_t)
+            - rate * strike * math.exp(-rate * t_years) * norm.cdf(d2)
+        )
+    else:
+        delta = float(norm.cdf(d1) - 1.0)
+        theta_annual = (
+            -(spot * norm.pdf(d1) * sigma) / (2.0 * sqrt_t)
+            + rate * strike * math.exp(-rate * t_years) * norm.cdf(-d2)
+        )
+
+    theta_per_day = float(theta_annual / 365.0)
+    # Expiry-day afternoon accelerates theta decay
+    if dte_days == 0:
+        theta_per_day *= 1.35
+
+    return {
+        "delta": round(delta, 3),
+        "theta_day": round(theta_per_day, 2),
+    }
+
+
+def _evaluate_session_guardrail(dt_ist: datetime, dte: int) -> tuple[bool, str]:
+    """Blocks or flags poor timing windows (opening noise, midday chop, late expiry decay)."""
+    t = dt_ist.time()
+    if dt_ist.weekday() >= 5 or t < dt_time(9, 15) or t > dt_time(15, 30):
+        return False, "Outside market hours (09:15–15:30 IST)."
+    if dt_time(9, 15) <= t < dt_time(9, 25):
+        return False, "Opening noise window (09:15–09:25 IST): wait for initial range & VWAP."
+    if dt_time(11, 45) <= t <= dt_time(13, 15):
+        return False, "Midday chop window (11:45–13:15 IST): low follow-through & theta drag."
+    if dte == 0 and t >= dt_time(14, 15):
+        return False, "Expiry-day late window (after 14:15 IST): heavy theta & gamma risk."
+    return True, "Favorable trading window."
 
 
 # ---------------------------------------------------------
@@ -243,8 +312,10 @@ def fetch_kite_option_chain(
     selected_expiry_iso: str,
     api_key: str,
     access_token: str,
+    dte_days: int,
+    iv_pct: float,
 ):
-    """Builds option chain, PCR, and Max Pain from connected Kite account."""
+    """Builds option chain, PCR, Max Pain, Delta & Theta from connected Kite account."""
     if not api_key or not access_token:
         return None
 
@@ -351,21 +422,30 @@ def fetch_kite_option_chain(
         atm_row = min(chain_rows, key=lambda r: abs(r["strike"] - spot_ltp))
         atm_int = int(round(atm_row["strike"]))
 
-        table_df = pd.DataFrame([
-            {
+        enriched_rows = []
+        for r in chain_rows:
+            ce_g = compute_bs_greeks(spot_ltp, r["strike"], dte_days, "CE", iv_pct=iv_pct)
+            pe_g = compute_bs_greeks(spot_ltp, r["strike"], dte_days, "PE", iv_pct=iv_pct)
+            enriched_rows.append({
                 "Call OI Chg %": round(r["ce_oi_chg_pct"], 2),
                 "OI (in lakhs)": round(r["ce_oi"] / 100000.0, 2),
+                "CE Δ": ce_g["delta"],
+                "CE Θ/d": ce_g["theta_day"],
                 "Call Chg %": round(r["ce_pchange"], 2),
                 "Call LTP": round(r["ce_ltp"], 2),
                 "Strike": int(round(r["strike"])),
                 "Put LTP": round(r["pe_ltp"], 2),
                 "Put Chg %": round(r["pe_pchange"], 2),
+                "PE Δ": pe_g["delta"],
+                "PE Θ/d": pe_g["theta_day"],
                 "Put OI (in lakhs)": round(r["pe_oi"] / 100000.0, 2),
                 "Put OI Chg %": round(r["pe_oi_chg_pct"], 2),
                 "Is_ATM": int(round(r["strike"])) == atm_int,
-            }
-            for r in chain_rows
-        ])
+            })
+
+        table_df = pd.DataFrame(enriched_rows)
+        atm_ce_g = compute_bs_greeks(spot_ltp, float(atm_int), dte_days, "CE", iv_pct=iv_pct)
+        atm_pe_g = compute_bs_greeks(spot_ltp, float(atm_int), dte_days, "PE", iv_pct=iv_pct)
 
         return {
             "ExpiryUsed": matched_date.strftime("%d %b %Y"),
@@ -374,6 +454,11 @@ def fetch_kite_option_chain(
             "ATMStrike": atm_int,
             "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else 80.60,
             "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else 83.40,
+            "CE_Delta": atm_ce_g["delta"],
+            "CE_Theta": atm_ce_g["theta_day"],
+            "PE_Delta": atm_pe_g["delta"],
+            "PE_Theta": atm_pe_g["theta_day"],
+            "IsLive": True,
             "ChainDF": table_df,
         }
     except Exception:
@@ -440,6 +525,7 @@ def _sync_tracker_to_github(df: pd.DataFrame, commit_msg: str) -> bool:
 
 def _sync_index_to_profit_analyser(
     intel_data: dict,
+    is_actionable_buy: bool,
     entry_p: float,
     sl_p: float,
     t1_p: float,
@@ -449,10 +535,9 @@ def _sync_index_to_profit_analyser(
     log_to_ledger: bool,
 ) -> None:
     """Syncs active setup to live_scanner_picks and optionally logs a trade row for Profit Analyser."""
-    is_buy = intel_data["OptType"] in ("CE", "PE")
     picks_store = st.session_state.setdefault("live_scanner_picks", {})
 
-    if is_buy:
+    if is_actionable_buy and intel_data["OptType"] in ("CE", "PE"):
         contract_sym = f"NIFTY_{intel_data['Strike']}_{intel_data['OptType']}"
         picks_store["Index Options Layman Guide"] = [
             {
@@ -464,7 +549,10 @@ def _sync_index_to_profit_analyser(
                 "t2": float(t2_p),
                 "qty": int(qty),
                 "expiry": intel_data["Expiry"],
-                "notes": f"{intel_data['Verdict']} | {intel_data['Expiry']} | Score {intel_data['Score']:+d}",
+                "notes": (
+                    f"{intel_data['Verdict']} | Δ {intel_data['ActiveDelta']:+.2f} | "
+                    f"Θ/lot ₹{intel_data['ActiveThetaPerLot']:+.0f}/d"
+                ),
             }
         ]
 
@@ -486,6 +574,8 @@ def _sync_index_to_profit_analyser(
                         "sl": float(sl_p),
                         "t1": float(t1_p),
                         "t2": float(t2_p),
+                        "delta": float(intel_data["ActiveDelta"]),
+                        "theta_per_lot_day": float(intel_data["ActiveThetaPerLot"]),
                         "spot": float(intel_data["Spot"]),
                         "pcr": float(intel_data["PCR"]),
                         "max_pain": float(intel_data["MaxPain"]),
@@ -498,6 +588,7 @@ def _sync_index_to_profit_analyser(
 
 def auto_record_index_snapshot(
     intel_data: dict,
+    is_actionable_buy: bool,
     entry_p: float,
     sl_p: float,
     t1_p: float,
@@ -527,6 +618,7 @@ def auto_record_index_snapshot(
 
     _sync_index_to_profit_analyser(
         intel_data=intel_data,
+        is_actionable_buy=is_actionable_buy,
         entry_p=entry_p,
         sl_p=sl_p,
         t1_p=t1_p,
@@ -578,7 +670,7 @@ def auto_record_index_snapshot(
 
 
 # ---------------------------------------------------------
-# SIDEBAR: KITE CONNECTION & ACTIVE EXPIRIES
+# SIDEBAR: KITE CONNECTION & GUARDRAIL CONTROLS
 # ---------------------------------------------------------
 active_expiries = get_active_nifty_expiries(now_ist.date().isoformat())
 expiry_labels = [item["label"] for item in active_expiries]
@@ -597,7 +689,7 @@ with st.sidebar:
         except Exception:
             pass
     else:
-        st.info("Kite not connected — showing nearest/estimated chain + exact LTP option")
+        st.info("Kite not connected — showing Greeks + reference chain + exact LTP option")
 
     with st.expander("Configure Kite Session", expanded=False):
         k_api = st.text_input("Kite API Key", value=api_key_in, type="password")
@@ -613,7 +705,17 @@ with st.sidebar:
             st.rerun()
 
     st.divider()
-    st.header("📡 Auto-Tracker & Profit Analyser")
+    st.header("🛡️ Loss Guardrails & Auto-Log")
+    allow_est_sizing = st.toggle(
+        "Allow Est. Prem. Sizing",
+        value=False,
+        help="When off, active BUY sizing requires Live Kite/NSE option chain or Exact LTP override.",
+    )
+    enforce_session_gate = st.toggle(
+        "Enforce Timing Guardrail",
+        value=True,
+        help="Blocks active BUY during 09:15–09:25 open noise, 11:45–13:15 midday chop, or expiry-day after 14:15.",
+    )
     log_to_pa = st.toggle(
         "Push to Profit Analyser",
         value=True,
@@ -630,12 +732,11 @@ with st.sidebar:
 # ---------------------------------------------------------
 head_col1, head_col2 = st.columns([3, 1.2])
 with head_col1:
-    st.title("⚡ Nifty Options Top Action & Expiry Guide")
+    st.title("⚡ Nifty Options Top Action, Greeks & Expiry Guide")
     st.markdown(
-        "Plain-English **Top Trade Table** for **NIFTY 50** options with a **₹5,000 profit goal**, "
-        "**color-coded BUY / SELL / STOP-LOSS prices with `(data%)`**, **expiry exit warnings**, and a "
-        "**Kite-colored Option Chain table** below the chart. "
-        "*(Educational tool only — always verify live prices before placing orders.)*"
+        "Guardrailed **NIFTY 50** options guide with **Delta** & **Theta** decay metrics, "
+        "**VWAP + trend + room-to-fence** filters, **₹5,000 profit / max-risk sizing**, "
+        "**expiry exit warnings**, and a **Kite-colored Option Chain**."
     )
 
 with head_col2:
@@ -644,7 +745,7 @@ with head_col2:
     with r_col1:
         if st.button("🔄 Refresh", type="primary", use_container_width=True):
             st.cache_data.clear()
-            st.toast("Refreshing Nifty & Option Chain...", icon="⚡")
+            st.toast("Refreshing Nifty, Greeks & Option Chain...", icon="⚡")
             st.rerun()
     with r_col2:
         live_stream = st.toggle("Live (15s)", value=False)
@@ -665,8 +766,13 @@ with col_c1:
 
 with col_c2:
     lot_multiplier = st.selectbox(
-        "📦 Selected Lots (1 Lot = 65)",
-        ["1 Lot (65 Qty)", "2 Lots (130 Qty)", "4 Lots (260 Qty)", "8 Lots (520 Qty)"],
+        f"📦 Selected Lots (1 Lot = {LOT_SIZE})",
+        [
+            f"1 Lot ({LOT_SIZE} Qty)",
+            f"2 Lots ({LOT_SIZE * 2} Qty)",
+            f"4 Lots ({LOT_SIZE * 4} Qty)",
+            f"8 Lots ({LOT_SIZE * 8} Qty)",
+        ],
         index=0,
     )
 
@@ -677,7 +783,7 @@ with col_c3:
 
 with col_c4:
     expected_pt_gain = st.number_input(
-        "📈 Expected Pt Gain", min_value=1.0, max_value=500.0, value=15.0, step=1.0
+        "📈 Expected Prem. Pt Gain", min_value=1.0, max_value=500.0, value=15.0, step=1.0
     )
 
 with col_c5:
@@ -685,7 +791,7 @@ with col_c5:
         "⏱️ Chart Speed", ["15m (Intraday)", "5m (Quick Scalp)", "1h (Broader Move)"], index=0
     )
 
-# Always-active Exact LTP box (never greyed out) + optional apply toggle
+# Always-active Exact LTP box + optional apply toggle
 ltp_col1, ltp_col2 = st.columns([1.8, 1.5])
 with ltp_col1:
     use_exact_ltp = st.checkbox(
@@ -701,7 +807,7 @@ with ltp_col2:
         step=0.05,
     )
 
-# Paste / Upload Screenshot box (click/focus or paste/drop screenshot image)
+# Paste / Upload Screenshot box
 with st.expander("📸 Paste or Upload Screenshot (For Your Current Screen Moment)", expanded=False):
     pasted_screenshot = st.file_uploader(
         "Paste (Ctrl+V / Cmd+V) or drag-and-drop your option chain / broker screenshot",
@@ -718,13 +824,13 @@ with st.expander("📸 Paste or Upload Screenshot (For Your Current Screen Momen
 
 selected_expiry_iso = label_to_iso[expiry_choice]
 selected_expiry_date = date.fromisoformat(selected_expiry_iso)
-days_to_expiry = (selected_expiry_date - now_ist.date()).days
+days_to_expiry = max(0, (selected_expiry_date - now_ist.date()).days)
 
 qty_map = {
-    "1 Lot (65 Qty)": 65,
-    "2 Lots (130 Qty)": 130,
-    "4 Lots (260 Qty)": 260,
-    "8 Lots (520 Qty)": 520,
+    f"1 Lot ({LOT_SIZE} Qty)": LOT_SIZE,
+    f"2 Lots ({LOT_SIZE * 2} Qty)": LOT_SIZE * 2,
+    f"4 Lots ({LOT_SIZE * 4} Qty)": LOT_SIZE * 4,
+    f"8 Lots ({LOT_SIZE * 8} Qty)": LOT_SIZE * 8,
 }
 selected_qty = qty_map[lot_multiplier]
 
@@ -736,8 +842,8 @@ tf_map = {
 period_val, interval_val = tf_map[timeframe_choice]
 
 
-def build_kite_style_reference_chain(spot_ltp: float, dte: int):
-    """Builds a Kite-style reference chain around ATM so data is always populated."""
+def build_kite_style_reference_chain(spot_ltp: float, dte: int, iv_pct: float):
+    """Builds a Kite-style reference chain with Delta & Theta around ATM."""
     atm = int(round(spot_ltp / 50) * 50)
     strikes = [atm + offset * 50 for offset in range(-8, 12)]
 
@@ -761,6 +867,9 @@ def build_kite_style_reference_chain(spot_ltp: float, dte: int):
         ce_ref = round(intrinsic_ce + extrinsic, 2)
         pe_ref = round(intrinsic_pe + extrinsic, 2)
 
+        ce_g = compute_bs_greeks(spot_ltp, float(k), dte, "CE", iv_pct=iv_pct)
+        pe_g = compute_bs_greeks(spot_ltp, float(k), dte, "PE", iv_pct=iv_pct)
+
         ce_oi_l = round(max(0.15, 180.0 * np.exp(-abs(k - (atm + 250)) / 350.0)), 2)
         pe_oi_l = round(max(0.15, 180.0 * np.exp(-abs(k - (atm - 250)) / 350.0)), 2)
         ce_chg_pct = round(-12.5 - ((k - atm) / 50.0) * 2.1, 2)
@@ -771,11 +880,15 @@ def build_kite_style_reference_chain(spot_ltp: float, dte: int):
         rows.append({
             "Call OI Chg %": ce_oi_chg_pct,
             "OI (in lakhs)": ce_oi_l,
+            "CE Δ": ce_g["delta"],
+            "CE Θ/d": ce_g["theta_day"],
             "Call Chg %": ce_chg_pct,
             "Call LTP": ce_ref,
             "Strike": k,
             "Put LTP": pe_ref,
             "Put Chg %": pe_chg_pct,
+            "PE Δ": pe_g["delta"],
+            "PE Θ/d": pe_g["theta_day"],
             "Put OI (in lakhs)": pe_oi_l,
             "Put OI Chg %": pe_oi_chg_pct,
             "Is_ATM": k == atm,
@@ -787,7 +900,7 @@ def build_kite_style_reference_chain(spot_ltp: float, dte: int):
 # 2. FREE NSE OPTION CHAIN CONNECTOR (FALLBACK WHEN KITE IS OFF)
 # ---------------------------------------------------------
 @st.cache_data(ttl=15)
-def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
+def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str, dte_days: int, iv_pct: float):
     nse_oc_fn = None
     try:
         from nsepython import nse_optionchain_scalar as _fn
@@ -885,22 +998,31 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
         atm_row = min(chain_rows, key=lambda r: abs(r["strike"] - spot_ltp))
         atm_int = int(round(atm_row["strike"]))
 
-        table_df = pd.DataFrame([
-            {
+        enriched_rows = []
+        for r in sorted(chain_rows, key=lambda x: x["strike"]):
+            if abs(r["strike"] - spot_ltp) > 500:
+                continue
+            ce_g = compute_bs_greeks(spot_ltp, r["strike"], dte_days, "CE", iv_pct=iv_pct)
+            pe_g = compute_bs_greeks(spot_ltp, r["strike"], dte_days, "PE", iv_pct=iv_pct)
+            enriched_rows.append({
                 "Call OI Chg %": round(r["ce_oi_chg_pct"], 2),
                 "OI (in lakhs)": round(r["ce_oi"] / 100000.0, 2),
+                "CE Δ": ce_g["delta"],
+                "CE Θ/d": ce_g["theta_day"],
                 "Call Chg %": round(r["ce_pchange"], 2),
                 "Call LTP": round(r["ce_ltp"], 2),
                 "Strike": int(round(r["strike"])),
                 "Put LTP": round(r["pe_ltp"], 2),
                 "Put Chg %": round(r["pe_pchange"], 2),
+                "PE Δ": pe_g["delta"],
+                "PE Θ/d": pe_g["theta_day"],
                 "Put OI (in lakhs)": round(r["pe_oi"] / 100000.0, 2),
                 "Put OI Chg %": round(r["pe_oi_chg_pct"], 2),
                 "Is_ATM": int(round(r["strike"])) == atm_int,
-            }
-            for r in sorted(chain_rows, key=lambda x: x["strike"])
-            if abs(r["strike"] - spot_ltp) <= 500
-        ])
+            })
+
+        atm_ce_g = compute_bs_greeks(spot_ltp, float(atm_int), dte_days, "CE", iv_pct=iv_pct)
+        atm_pe_g = compute_bs_greeks(spot_ltp, float(atm_int), dte_days, "PE", iv_pct=iv_pct)
 
         return {
             "ExpiryUsed": target_expiry,
@@ -910,14 +1032,19 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
             "ATMStrike": atm_int,
             "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else 80.60,
             "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else 83.40,
-            "ChainDF": table_df,
+            "CE_Delta": atm_ce_g["delta"],
+            "CE_Theta": atm_ce_g["theta_day"],
+            "PE_Delta": atm_pe_g["delta"],
+            "PE_Theta": atm_pe_g["theta_day"],
+            "IsLive": True,
+            "ChainDF": pd.DataFrame(enriched_rows),
         }
     except Exception:
         return None
 
 
 # ---------------------------------------------------------
-# 3. TREND & SIGNAL ENGINE
+# 3. TREND, GREEKS & GUARDRAIL ENGINE
 # ---------------------------------------------------------
 @st.cache_data(ttl=15)
 def fetch_predictive_nifty_engine(
@@ -942,7 +1069,7 @@ def fetch_predictive_nifty_engine(
     spot_ltp = float(kite_spot) if kite_spot is not None else float(df["Close"].iloc[-1])
     prev_close = float(df["Close"].iloc[-2])
     spot_chg = round(((spot_ltp - prev_close) / prev_close) * 100, 2)
-    current_vix = round(float(df_vix["Close"].iloc[-1]), 2) if not df_vix.empty else 18.20
+    current_vix = round(float(df_vix["Close"].iloc[-1]), 2) if not df_vix.empty else 16.50
 
     df["EMA9"] = df["Close"].ewm(span=9, adjust=False).mean()
     df["EMA20"] = df["Close"].ewm(span=20, adjust=False).mean()
@@ -956,6 +1083,9 @@ def fetch_predictive_nifty_engine(
         ).fillna(df["EMA20"])
     else:
         df["VWAP"] = typical_price.rolling(20, min_periods=1).mean()
+
+    vwap_val = float(df["VWAP"].iloc[-1])
+    above_vwap = spot_ltp > vwap_val
 
     delta = df["Close"].diff()
     gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
@@ -994,7 +1124,7 @@ def fetch_predictive_nifty_engine(
         score -= 15
         reasons.append("9 EMA below 20 EMA")
 
-    if spot_ltp > df["VWAP"].iloc[-1]:
+    if above_vwap:
         score += 20
         reasons.append("above VWAP")
     else:
@@ -1026,8 +1156,12 @@ def fetch_predictive_nifty_engine(
         score -= 10
 
     atm_strike = int(round(spot_ltp / 50) * 50)
-    kite_oc = fetch_kite_option_chain(spot_ltp, expiry_iso, kite_api_key, kite_access_token)
-    nse_oc = None if kite_oc else fetch_live_nse_option_chain(spot_ltp, expiry_iso)
+    kite_oc = fetch_kite_option_chain(
+        spot_ltp, expiry_iso, kite_api_key, kite_access_token, dte_days=dte, iv_pct=current_vix
+    )
+    nse_oc = None if kite_oc else fetch_live_nse_option_chain(
+        spot_ltp, expiry_iso, dte_days=dte, iv_pct=current_vix
+    )
 
     if kite_oc:
         pcr = kite_oc["PCR"]
@@ -1036,7 +1170,10 @@ def fetch_predictive_nifty_engine(
         live_ce_prem = kite_oc["CE_LTP"]
         live_pe_prem = kite_oc["PE_LTP"]
         oc_source = f"Live Kite ({kite_oc['ExpiryUsed']})"
+        is_live_oc = True
         chain_df = kite_oc["ChainDF"]
+        ce_delta, ce_theta = kite_oc["CE_Delta"], kite_oc["CE_Theta"]
+        pe_delta, pe_theta = kite_oc["PE_Delta"], kite_oc["PE_Theta"]
         if pcr >= 1.15:
             score += 10
         elif pcr <= 0.70:
@@ -1048,7 +1185,10 @@ def fetch_predictive_nifty_engine(
         live_ce_prem = nse_oc["CE_LTP"]
         live_pe_prem = nse_oc["PE_LTP"]
         oc_source = f"Live NSE ({nse_oc['ExpiryUsed']})"
+        is_live_oc = True
         chain_df = nse_oc["ChainDF"]
+        ce_delta, ce_theta = nse_oc["CE_Delta"], nse_oc["CE_Theta"]
+        pe_delta, pe_theta = nse_oc["PE_Delta"], nse_oc["PE_Theta"]
         if pcr >= 1.15:
             score += 10
         elif pcr <= 0.70:
@@ -1057,7 +1197,7 @@ def fetch_predictive_nifty_engine(
         pcr = 0.82
         max_pain = float(round(spot_ltp / 100) * 100)
         rec_strike = atm_strike
-        ref_df = build_kite_style_reference_chain(spot_ltp, dte)
+        ref_df = build_kite_style_reference_chain(spot_ltp, dte, iv_pct=current_vix)
         atm_match = ref_df[ref_df["Strike"] == rec_strike]
         if not atm_match.empty:
             live_ce_prem = float(atm_match["Call LTP"].iloc[0])
@@ -1065,42 +1205,68 @@ def fetch_predictive_nifty_engine(
         else:
             live_ce_prem = 80.60
             live_pe_prem = 83.40
-        oc_source = "Nearest / Reference Estimate (Verify live chain on Kite)"
+        ce_g = compute_bs_greeks(spot_ltp, float(rec_strike), dte, "CE", iv_pct=current_vix)
+        pe_g = compute_bs_greeks(spot_ltp, float(rec_strike), dte, "PE", iv_pct=current_vix)
+        ce_delta, ce_theta = ce_g["delta"], ce_g["theta_day"]
+        pe_delta, pe_theta = pe_g["delta"], pe_g["theta_day"]
+        oc_source = "Estimated Reference (Verify on Kite)"
+        is_live_oc = False
         chain_df = ref_df
 
     score = max(-100, min(100, score))
     dist_up_pts = round(resistance_level - spot_ltp, 1)
     dist_down_pts = round(spot_ltp - support_level, 1)
 
-    if score >= 10:
+    guardrail_block = ""
+    if score >= MIN_CONVICTION_SCORE and above_vwap and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "CE"
         action_side = "BUY"
-        verdict = "BUY CALL (CE)" if score >= 35 else "CAUTIOUS BUY CALL (CE)"
+        verdict = "BUY CALL (CE)"
         entry_prem = round(live_ce_prem, 2)
-    elif score <= -10:
+        active_delta = ce_delta
+        active_theta_share = ce_theta
+    elif score <= -MIN_CONVICTION_SCORE and (not above_vwap) and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "PE"
         action_side = "BUY"
-        verdict = "BUY PUT (PE)" if score <= -35 else "CAUTIOUS BUY PUT (PE)"
+        verdict = "BUY PUT (PE)"
         entry_prem = round(live_pe_prem, 2)
+        active_delta = pe_delta
+        active_theta_share = pe_theta
     else:
         opt_type = "WAIT"
         action_side = "NO TRADE"
-        verdict = "SKIP TRADE (CHOPPY)"
+        verdict = "SKIP TRADE (GUARDRAIL)"
         entry_prem = round(min(live_ce_prem, live_pe_prem), 2)
+        active_delta = ce_delta if score >= 0 else pe_delta
+        active_theta_share = ce_theta if score >= 0 else pe_theta
+        if abs(score) < MIN_CONVICTION_SCORE:
+            guardrail_block = f"Score {score:+d} < ±{MIN_CONVICTION_SCORE} conviction threshold"
+        elif score >= MIN_CONVICTION_SCORE and not above_vwap:
+            guardrail_block = "Bullish score but spot is below VWAP"
+        elif score <= -MIN_CONVICTION_SCORE and above_vwap:
+            guardrail_block = "Bearish score but spot is above VWAP"
+        elif dist_up_pts < MIN_ROOM_TO_FENCE_PTS:
+            guardrail_block = f"Only {dist_up_pts:.0f} pts below ceiling ₹{resistance_level:,.0f}"
+        elif dist_down_pts < MIN_ROOM_TO_FENCE_PTS:
+            guardrail_block = f"Only {dist_down_pts:.0f} pts above floor ₹{support_level:,.0f}"
 
-    sl_prem = round(entry_prem * 0.75, 2)
+    sl_prem = round(entry_prem * 0.80, 2)
 
     return {
         "Spot": round(spot_ltp, 2),
         "Change": spot_chg,
         "VIX": current_vix,
+        "VWAP": round(vwap_val, 2),
+        "AboveVWAP": above_vwap,
         "PCR": pcr,
         "MaxPain": max_pain,
         "OCSource": oc_source,
+        "IsLiveOC": is_live_oc,
         "RSI": round(latest_rsi, 1),
         "RSISlope": rsi_slope,
         "Score": score,
         "ReasonSummary": ", ".join(reasons[:3]),
+        "GuardrailBlock": guardrail_block,
         "Verdict": verdict,
         "ActionSide": action_side,
         "OptType": opt_type,
@@ -1112,6 +1278,9 @@ def fetch_predictive_nifty_engine(
         "Expiry": expiry_label,
         "Entry": entry_prem,
         "SL": sl_prem,
+        "ActiveDelta": active_delta,
+        "ActiveThetaShare": active_theta_share,
+        "ActiveThetaPerLot": round(active_theta_share * LOT_SIZE, 2),
         "DataFrame": df,
         "ChainDF": chain_df,
     }
@@ -1154,10 +1323,13 @@ def style_action_tables(top_df: pd.DataFrame, price_df: pd.DataFrame, is_buy_sig
 
 
 def render_kite_colored_chain(df: pd.DataFrame):
-    """Renders a Kite-matched dark option chain with green/red % styling and ATM row highlight."""
+    """Renders a Kite-matched dark option chain with Delta & Theta columns and ATM row highlight."""
     display_df = pd.DataFrame({
         "OI (in lakhs)": df.apply(
             lambda r: f"{r['Call OI Chg %']:+.2f}%  {r['OI (in lakhs)']:.2f}", axis=1
+        ),
+        "CE Δ / Θ": df.apply(
+            lambda r: f"Δ {r['CE Δ']:+.2f} | Θ {r['CE Θ/d']:+.1f}", axis=1
         ),
         "Call LTP": df.apply(
             lambda r: f"{r['Call Chg %']:+.2f}%  {r['Call LTP']:.2f}", axis=1
@@ -1165,6 +1337,9 @@ def render_kite_colored_chain(df: pd.DataFrame):
         "Strike": df["Strike"].astype(str),
         "Put LTP": df.apply(
             lambda r: f"{r['Put LTP']:.2f}  {r['Put Chg %']:+.2f}%", axis=1
+        ),
+        "PE Δ / Θ": df.apply(
+            lambda r: f"Δ {r['PE Δ']:+.2f} | Θ {r['PE Θ/d']:+.1f}", axis=1
         ),
         "Put OI (in lakhs)": df.apply(
             lambda r: f"{r['Put OI (in lakhs)']:.2f}  {r['Put OI Chg %']:+.2f}%", axis=1
@@ -1189,17 +1364,23 @@ def render_kite_colored_chain(df: pd.DataFrame):
         ce_color = "#ff5252" if ce_chg < 0 else "#00e676"
         pe_color = "#00e676" if pe_chg >= 0 else "#ff5252"
 
+        if not is_atm:
+            return [
+                f"background-color: {ce_tint}; color: #e6e6e6; border-bottom: 1px solid #262626;",
+                f"background-color: {ce_tint}; color: #b0bec5; font-size: 11.5px; border-bottom: 1px solid #262626;",
+                f"background-color: {ce_tint}; color: {ce_color}; font-weight: 600; border-bottom: 1px solid #262626;",
+                f"background-color: {strike_bg}; color: #ffffff; font-weight: 600; text-align: center; border-bottom: 1px solid #262626;",
+                f"background-color: {pe_tint}; color: {pe_color}; font-weight: 600; border-bottom: 1px solid #262626;",
+                f"background-color: {pe_tint}; color: #b0bec5; font-size: 11.5px; border-bottom: 1px solid #262626;",
+                f"background-color: {pe_tint}; color: #e6e6e6; border-bottom: 1px solid #262626;",
+            ]
         return [
-            f"background-color: {ce_tint}; color: #e6e6e6; border-bottom: 1px solid #262626;",
-            f"background-color: {ce_tint}; color: {ce_color}; font-weight: 600; border-bottom: 1px solid #262626;",
-            f"background-color: {strike_bg}; color: #ffffff; font-weight: {'700' if is_atm else '600'}; text-align: center; border-bottom: 1px solid #262626;",
-            f"background-color: {pe_tint}; color: {pe_color}; font-weight: 600; border-bottom: 1px solid #262626;",
-            f"background-color: {pe_tint}; color: #e6e6e6; border-bottom: 1px solid #262626;",
-        ] if not is_atm else [
             f"background-color: {row_bg}; color: #ffffff; font-weight: 700; border-top: 1px solid #4a5568; border-bottom: 1px solid #4a5568;",
+            f"background-color: {row_bg}; color: #80d8ff; font-weight: 700; border-top: 1px solid #4a5568; border-bottom: 1px solid #4a5568;",
             f"background-color: {row_bg}; color: {ce_color}; font-weight: 700; border-top: 1px solid #4a5568; border-bottom: 1px solid #4a5568;",
             f"background-color: #2962ff; color: #ffffff; font-weight: 700; text-align: center; border-top: 1px solid #4a5568; border-bottom: 1px solid #4a5568;",
             f"background-color: {row_bg}; color: {pe_color}; font-weight: 700; border-top: 1px solid #4a5568; border-bottom: 1px solid #4a5568;",
+            f"background-color: {row_bg}; color: #80d8ff; font-weight: 700; border-top: 1px solid #4a5568; border-bottom: 1px solid #4a5568;",
             f"background-color: {row_bg}; color: #ffffff; font-weight: 700; border-top: 1px solid #4a5568; border-bottom: 1px solid #4a5568;",
         ]
 
@@ -1239,22 +1420,34 @@ intel = fetch_predictive_nifty_engine(
 if not intel:
     st.error("⚠️ Could not load Nifty data right now. Click **Refresh** to try again.")
 else:
-    is_buy_signal = intel["OptType"] in ("CE", "PE")
+    session_ok, session_msg = _evaluate_session_guardrail(datetime.now(IST_ZONE), days_to_expiry)
+    has_price_authority = bool(intel["IsLiveOC"] or use_exact_ltp or allow_est_sizing)
+    timing_allows_buy = (not enforce_session_gate) or session_ok
+    is_buy_signal = (
+        intel["OptType"] in ("CE", "PE")
+        and has_price_authority
+        and timing_allows_buy
+    )
+
     if use_exact_ltp:
         entry_p = max(round(float(exact_ltp_input), 2), 0.01)
     else:
         entry_p = max(float(intel["Entry"]), 0.01)
 
-    sl_p = round(entry_p * 0.75, 2)
+    sl_p = round(entry_p * 0.80, 2)  # 20% stop-loss cap
     sl_pct = ((sl_p - entry_p) / entry_p) * 100.0
 
-    profit_per_lot_at_exp_pts = expected_pt_gain * LOT_SIZE
-    lots_needed_for_goal = max(1, math.ceil(profit_goal_rs / max(profit_per_lot_at_exp_pts, 1.0)))
+    abs_delta = max(abs(float(intel["ActiveDelta"])), 0.15)
+    est_prem_pt_from_expected_spot = round(expected_pt_gain * abs_delta, 2)
+    effective_prem_gain = max(est_prem_pt_from_expected_spot, 1.0)
+
+    profit_per_lot_at_exp = effective_prem_gain * LOT_SIZE
+    lots_needed_for_goal = max(1, math.ceil(profit_goal_rs / max(profit_per_lot_at_exp, 1.0)))
     qty_needed_for_goal = lots_needed_for_goal * LOT_SIZE
     est_cost_for_goal_lots = round(entry_p * qty_needed_for_goal, 2)
     est_max_loss_for_goal_lots = round((entry_p - sl_p) * qty_needed_for_goal, 2)
-    est_profit_for_goal_lots = round(expected_pt_gain * qty_needed_for_goal, 2)
-    goal_lots_target_prem = round(entry_p + expected_pt_gain, 2)
+    est_profit_for_goal_lots = round(effective_prem_gain * qty_needed_for_goal, 2)
+    goal_lots_target_prem = round(entry_p + effective_prem_gain, 2)
     goal_lots_target_pct = ((goal_lots_target_prem - entry_p) / entry_p) * 100.0
 
     pts_needed_for_selected_lots = round(profit_goal_rs / max(selected_qty, 1), 2)
@@ -1262,14 +1455,28 @@ else:
     selected_target_pct = ((goal_exit_prem - entry_p) / entry_p) * 100.0
     selected_cost = round(entry_p * selected_qty, 2)
     selected_max_loss = round((entry_p - sl_p) * selected_qty, 2)
+    selected_theta_decay_rs = round(intel["ActiveThetaShare"] * selected_qty, 2)
 
     is_same_day_expiry = days_to_expiry == 0
-    exit_cutoff_time = "2:00 PM IST (before sharp expiry decay)" if is_same_day_expiry else "3:00 PM IST (intraday exit)"
+    exit_cutoff_time = "2:00 PM IST (before sharp expiry decay)" if is_same_day_expiry else "3:05 PM IST (intraday exit)"
+
+    block_reasons = []
+    if intel["GuardrailBlock"]:
+        block_reasons.append(intel["GuardrailBlock"])
+    if enforce_session_gate and not session_ok:
+        block_reasons.append(session_msg)
+    if not has_price_authority:
+        block_reasons.append("No live Kite/NSE chain—enter Exact LTP or enable 'Allow Est. Prem. Sizing'")
+    effective_verdict = intel["Verdict"] if is_buy_signal else f"SKIP TRADE ({' • '.join(block_reasons) if block_reasons else 'FILTERED'})"
+
+    intel_for_sync = dict(intel)
+    intel_for_sync["Verdict"] = effective_verdict
 
     # 5-minute open-page auto-recording fragment into Tracker & Profit Analyser
     def _run_index_auto_record() -> None:
         recorded, status_msg = auto_record_index_snapshot(
-            intel_data=intel,
+            intel_data=intel_for_sync,
+            is_actionable_buy=is_buy_signal,
             entry_p=entry_p,
             sl_p=sl_p,
             t1_p=goal_exit_prem,
@@ -1292,13 +1499,17 @@ else:
     else:
         _run_index_auto_record()
 
-    st.markdown("### 🎯 Top Action Table: What to Trade, Lots Needed & How to Book Profit")
+    if not is_buy_signal and block_reasons:
+        st.warning(f"🛡️ **Loss Guardrail Active:** {' • '.join(block_reasons)}")
+
+    st.markdown("### 🎯 Top Action Table: What to Trade, Delta/Theta, Lots Needed & Exit Rules")
     st.caption(
-        f"Signal Score: **{intel['Score']:+d}** ({intel['Verdict']}) • "
-        f"Why: {intel['ReasonSummary']} • Spot: ₹{intel['Spot']:,.2f} (Floor ₹{intel['Support']:,.0f} / Ceiling ₹{intel['Resistance']:,.0f}) • "
+        f"Score: **{intel['Score']:+d}** ({effective_verdict}) • "
+        f"Delta: **{intel['ActiveDelta']:+.2f}** • Theta/Lot/Day: **₹{intel['ActiveThetaPerLot']:+.0f}** • "
+        f"Spot: ₹{intel['Spot']:,.2f} (VWAP ₹{intel['VWAP']:,.0f} | Floor ₹{intel['Support']:,.0f} / Ceiling ₹{intel['Resistance']:,.0f}) • "
         f"Source: {intel['OCSource']}"
     )
-    strike_display = f"{intel['Strike']} {intel['OptType']}" if is_buy_signal else "WAIT (Skip)"
+    strike_display = f"{intel['Strike']} {intel['OptType']}" if is_buy_signal else "SKIP (No Trade)"
     side_badge = f"🟢 BUY ({intel['OptType']})" if is_buy_signal else "⚪ NO TRADE"
 
     top_action_df = pd.DataFrame([
@@ -1306,9 +1517,9 @@ else:
             "Expiry": expiry_choice,
             "Action": side_badge,
             "Suggested Setup": strike_display,
-            "Lots Needed for ₹5k": f"{lots_needed_for_goal} lots ({qty_needed_for_goal} qty @ +{expected_pt_gain:.0f} pts)",
-            "Est. Cost (Needed Lots)": f"~₹{est_cost_for_goal_lots:,.0f} (Max SL loss: -₹{est_max_loss_for_goal_lots:,.0f})",
-            "Selected Lots Plan": f"{lot_multiplier}: need +{pts_needed_for_selected_lots:.2f} pts → ₹{goal_exit_prem:.2f} ({selected_target_pct:+.1f}%)",
+            "Lots Needed for ₹5k": f"{lots_needed_for_goal} lots ({qty_needed_for_goal} qty @ +{effective_prem_gain:.1f} prem pts)",
+            "Est. Cost & Max SL": f"~₹{est_cost_for_goal_lots:,.0f} (SL loss: -₹{est_max_loss_for_goal_lots:,.0f})",
+            "Selected Lots Plan": f"{lot_multiplier}: +{pts_needed_for_selected_lots:.2f} pts → ₹{goal_exit_prem:.2f} ({selected_target_pct:+.1f}%)",
             "When to Sell / Exit": f"SELL at target / SL / {exit_cutoff_time}",
         }
     ])
@@ -1321,15 +1532,15 @@ else:
             "BUY Price (Entry)": f"BUY @ ₹{entry_p:.2f} (~₹{selected_cost:,.0f})" if is_buy_signal else f"Ref ₹{entry_p:.2f} (SKIP BUY)",
             "SELL Target (Profit)": f"SELL @ ₹{goal_exit_prem:.2f} ({selected_target_pct:+.1f}%) (+{pts_needed_for_selected_lots:.2f} pts → +₹{profit_goal_rs:,.0f})",
             "SELL Stop-Loss (SL)": f"EXIT @ ₹{sl_p:.2f} ({sl_pct:+.1f}%) (-₹{selected_max_loss:,.0f} max loss)",
-            "Exit Rule": f"SELL at target ({selected_target_pct:+.1f}%) / SL ({sl_pct:+.1f}%) / {exit_cutoff_time}",
+            "Exit Rule": f"Θ/day ₹{selected_theta_decay_rs:+.0f} | Exit target / SL / {exit_cutoff_time}",
         },
         {
             "Plan View": f"₹5k Goal Lots ({lots_needed_for_goal} lots / {qty_needed_for_goal} qty)",
             "Contract": strike_display,
             "BUY Price (Entry)": f"BUY @ ₹{entry_p:.2f} (~₹{est_cost_for_goal_lots:,.0f})" if is_buy_signal else f"Ref ₹{entry_p:.2f} (SKIP BUY)",
-            "SELL Target (Profit)": f"SELL @ ₹{goal_lots_target_prem:.2f} ({goal_lots_target_pct:+.1f}%) (+{expected_pt_gain:.0f} pts → +₹{est_profit_for_goal_lots:,.0f})",
+            "SELL Target (Profit)": f"SELL @ ₹{goal_lots_target_prem:.2f} ({goal_lots_target_pct:+.1f}%) (+{effective_prem_gain:.1f} pts → +₹{est_profit_for_goal_lots:,.0f})",
             "SELL Stop-Loss (SL)": f"EXIT @ ₹{sl_p:.2f} ({sl_pct:+.1f}%) (-₹{est_max_loss_for_goal_lots:,.0f} max loss)",
-            "Exit Rule": f"SELL at target ({goal_lots_target_pct:+.1f}%) / SL ({sl_pct:+.1f}%) / {exit_cutoff_time}",
+            "Exit Rule": f"Δ {intel['ActiveDelta']:+.2f} | Exit target / SL / {exit_cutoff_time}",
         },
     ])
 
@@ -1346,22 +1557,23 @@ else:
 
     if is_same_day_expiry:
         st.error(
-            f"⏰ **EXPIRY WARNING ({expiry_choice}):** Buying more lots increases both profit potential and loss risk. "
+            f"⏰ **EXPIRY WARNING ({expiry_choice}):** Theta decay runs fast on expiry day (~₹{abs(intel['ActiveThetaPerLot']):,.0f}/lot/day). "
             f"**Sell by {exit_cutoff_time}** or book profit when your target is reached."
         )
     else:
         st.warning(
-            f"⏰ **EXPIRY & PROFIT RULE ({expiry_choice}):** Even with more days to expiry, **sell by {exit_cutoff_time}** "
+            f"⏰ **EXPIRY & PROFIT RULE ({expiry_choice}):** Even with {days_to_expiry} days to expiry, **sell by {exit_cutoff_time}** "
             f"or when profit hits **₹{profit_goal_rs:,.0f}** so gains do not reverse."
         )
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Lots Needed for Goal", f"{lots_needed_for_goal} Lots", f"{qty_needed_for_goal} qty @ +{expected_pt_gain:.0f} pts")
-    m2.metric("Nifty 50 Now", f"₹{intel['Spot']:,.2f}", f"{intel['Change']:+.2f}%")
-    m3.metric("Ceiling / Floor", f"₹{intel['Resistance']:,.0f} / ₹{intel['Support']:,.0f}", f"+{dist_up:.0f} up | -{dist_dn:.0f} dn")
-    m4.metric("PCR / Max Pain", f"{intel['PCR']}", f"Max Pain ₹{intel['MaxPain']:,.0f}")
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric("Active Delta (Δ)", f"{intel['ActiveDelta']:+.2f}", f"~{abs_delta:.2f} prem pt / 1 spot pt")
+    m2.metric("Theta Decay / Lot", f"₹{intel['ActiveThetaPerLot']:+.0f}/d", f"VIX {intel['VIX']:.1f} · {days_to_expiry} DTE")
+    m3.metric("Lots Needed for Goal", f"{lots_needed_for_goal} Lots", f"{qty_needed_for_goal} qty @ +{effective_prem_gain:.1f} pts")
+    m4.metric("Nifty 50 Now", f"₹{intel['Spot']:,.2f}", f"{intel['Change']:+.2f}% · VWAP ₹{intel['VWAP']:,.0f}")
+    m5.metric("PCR / Max Pain", f"{intel['PCR']}", f"Max Pain ₹{intel['MaxPain']:,.0f}")
 
-    st.markdown("### 📊 Nifty Price & Speed Chart")
+    st.markdown("### 📊 Nifty Price, VWAP & Speed Chart")
     df_c = intel["DataFrame"].tail(80)
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.05, row_heights=[0.75, 0.25])
     fig.add_trace(
@@ -1373,6 +1585,7 @@ else:
     )
     fig.add_trace(go.Scatter(x=df_c.index, y=df_c["EMA9"], mode="lines", name="9 EMA", line=dict(color="#00E5FF", width=1.5)), row=1, col=1)
     fig.add_trace(go.Scatter(x=df_c.index, y=df_c["EMA20"], mode="lines", name="20 EMA", line=dict(color="#FFD700", width=1.6)), row=1, col=1)
+    fig.add_trace(go.Scatter(x=df_c.index, y=df_c["VWAP"], mode="lines", name="VWAP", line=dict(color="#FF9800", width=1.6, dash="longdash")), row=1, col=1)
     fig.add_hline(y=intel["Resistance"], line_dash="dot", line_color="#00E676", annotation_text=f"Ceiling: ₹{intel['Resistance']:,.0f}", annotation_position="top left", row=1, col=1)
     fig.add_hline(y=intel["Support"], line_dash="dot", line_color="#FF5252", annotation_text=f"Floor: ₹{intel['Support']:,.0f}", annotation_position="bottom left", row=1, col=1)
     fig.add_trace(go.Scatter(x=df_c.index, y=df_c["RSI"], mode="lines", name="RSI (14)", line=dict(color="#BB86FC", width=1.6)), row=2, col=1)
@@ -1386,10 +1599,10 @@ else:
     st.plotly_chart(fig, use_container_width=True, config={"scrollZoom": True})
 
     st.markdown("---")
-    st.markdown(f"### 📋 Option Chain — {expiry_choice}")
+    st.markdown(f"### 📋 Option Chain (With Delta & Theta) — {expiry_choice}")
     st.caption(
         f"NIFTY 50 Spot: ₹{intel['Spot']:,.2f} ({intel['Change']:+.2f}%) • "
-        f"PCR: {intel['PCR']} • Max Pain: ₹{intel['MaxPain']:,.0f} • Source: {intel['OCSource']}"
+        f"PCR: {intel['PCR']} • Max Pain: ₹{intel['MaxPain']:,.0f} • VIX: {intel['VIX']:.1f}% • Source: {intel['OCSource']}"
     )
     render_kite_colored_chain(intel["ChainDF"])
 
