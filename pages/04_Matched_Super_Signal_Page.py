@@ -424,3 +424,5 @@ else:
                     f"SL: ₹{row['Stop_Loss']:,.2f} | T1: ₹{row['Target_1']:,.2f} | T2: ₹{row['Target_2']:,.2f}"
                 )
         st.info(f"💡 **Catalyst:** {row['Catalyst_Reason']}")
+from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("Matched_Super_Signal_Page")
