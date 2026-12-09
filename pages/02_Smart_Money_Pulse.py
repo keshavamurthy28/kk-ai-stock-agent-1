@@ -753,3 +753,5 @@ if live_stream:
     time.sleep(30)
     st.cache_data.clear()
     st.rerun()
+from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("Smart_Money_Pulse")
