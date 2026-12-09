@@ -210,3 +210,5 @@ else:
         use_container_width=True,
         hide_index=True,
     )
+from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("PRIME_2-5_INTRADAY_SNIPER")
