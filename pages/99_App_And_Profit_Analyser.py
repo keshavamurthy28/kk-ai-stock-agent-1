@@ -576,3 +576,5 @@ else:
             yaxis_title="Cumulative PnL (₹)",
         )
         st.plotly_chart(fig_pnl, use_container_width=True)
+from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("App_And_Profit_Analyser")
