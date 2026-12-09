@@ -20,7 +20,7 @@ import yfinance as yf
 
 # Page Configuration
 st.set_page_config(
-    page_title="Index Options Alpha Sniper | Simple Advance Guide",
+    page_title="Index Options Alpha Sniper | Guardrailed Guide",
     layout="wide",
 )
 
@@ -35,6 +35,8 @@ is_market_open = (
 
 PAGE_KEY = "0001_Index_Options_Alpha_Sniper"
 ADVANCE_ALERT_POINTS = 40.0
+MIN_ROOM_TO_FENCE_PTS = 15.0
+MIN_CONVICTION_SCORE = 35
 LOT_SIZE = 65  # Current Nifty 50 lot size
 AUTO_RECORD_SECONDS = 300  # 5 minutes
 TRACKER_CSV_PATH = Path("data/market_tracker_log.csv")
@@ -296,6 +298,7 @@ def fetch_kite_option_chain_data(spot_ltp: float, expiry_iso: str, api_key: str,
             "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else 132.0,
             "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else 135.0,
             "Source": f"Live Kite ({matched_date.strftime('%d %b %Y')})",
+            "IsLive": True,
         }
     except Exception:
         return None
@@ -395,9 +398,24 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
             "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else 132.0,
             "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else 135.0,
             "Source": f"Live NSE ({target_expiry})",
+            "IsLive": True,
         }
     except Exception:
         return None
+
+
+def _evaluate_session_guardrail(dt_ist: datetime, dte: int) -> tuple[bool, str]:
+    """Blocks or flags poor timing windows (opening noise, midday chop, late expiry decay)."""
+    t = dt_ist.time()
+    if dt_ist.weekday() >= 5 or t < dt_time(9, 15) or t > dt_time(15, 30):
+        return False, "Outside NSE market hours (09:15–15:30 IST)."
+    if dt_time(9, 15) <= t < dt_time(9, 25):
+        return False, "Opening volatility window (09:15–09:25 IST): wait for initial range & VWAP clarity."
+    if dt_time(11, 45) <= t <= dt_time(13, 15):
+        return False, "Midday chop window (11:45–13:15 IST): low directional follow-through & theta drag."
+    if dte == 0 and t >= dt_time(14, 15):
+        return False, "Expiry-day late afternoon (after 14:15 IST): extreme theta decay & gamma whipsaws."
+    return True, "Favorable intraday timing window."
 
 
 # ---------------------------------------------------------
@@ -585,10 +603,10 @@ kite_api_key, kite_access_token = _get_kite_credentials()
 # ---------------------------------------------------------
 head_col1, head_col2 = st.columns([3, 1])
 with head_col1:
-    st.title("⚡ Nifty Options Quick Guide (Advance Signal)")
+    st.title("⚡ Nifty Options Quick Guide (Guardrailed Advance Signal)")
     st.markdown(
-        "Simple view for **buying Nifty CE (Call) or PE (Put)**—shows the exact **40-point trigger** "
-        "from your ceiling/floor fences, clear **Skip Trade** status, and exact ₹ risk/reward."
+        "Loss-filtered guide for **buying Nifty CE (Call) or PE (Put)**—enforces **VWAP + trend + room-to-fence** checks, "
+        "blocks poor intraday timing windows, shows **40-point triggers**, and sizes risk transparently."
     )
 
 with head_col2:
@@ -607,16 +625,12 @@ with head_col2:
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 1. SIMPLE CONTROLS (ACTIVE EXPIRY, LOTS, SPEED, AUTO-LOG)
+# 1. CONTROLS (ACTIVE EXPIRY, LOTS, SPEED, RISK & AUTO-LOG)
 # ---------------------------------------------------------
 col_c1, col_c2, col_c3, col_c4 = st.columns([2, 1.4, 1.4, 1.2])
 
 with col_c1:
-    expiry_choice = st.selectbox(
-        "📅 Expiry Date",
-        expiry_labels,
-        index=0,
-    )
+    expiry_choice = st.selectbox("📅 Expiry Date", expiry_labels, index=0)
 
 with col_c2:
     lot_multiplier = st.selectbox(
@@ -638,6 +652,11 @@ with col_c3:
     )
 
 with col_c4:
+    allow_estimated_action = st.toggle(
+        "Allow Est. Prem. Sizing",
+        value=False,
+        help="When off, active BUY premium targets require Live Kite/NSE option chain data.",
+    )
     log_to_pa = st.toggle(
         "Push to Profit Analyser",
         value=True,
@@ -657,6 +676,8 @@ qty_map = {
 }
 selected_qty = qty_map[lot_multiplier]
 selected_expiry_iso = label_to_iso[expiry_choice]
+selected_expiry_date = date.fromisoformat(selected_expiry_iso)
+dte_days = max(0, (selected_expiry_date - now_ist.date()).days)
 
 tf_map = {
     "15m (Intraday)": ("5d", "15m"),
@@ -667,16 +688,18 @@ period_val, interval_val = tf_map[timeframe_choice]
 
 
 # ---------------------------------------------------------
-# 2. PREDICTIVE TREND & OPTION ENGINE
+# 2. PREDICTIVE TREND & GUARDRAIL ENGINE
 # ---------------------------------------------------------
 @st.cache_data(ttl=60)
 def fetch_predictive_nifty_engine(
     expiry_label: str,
     expiry_iso: str,
+    dte: int,
     period: str,
     interval: str,
     api_key: str,
     access_token: str,
+    allow_est: bool,
 ):
     nifty = yf.Ticker("^NSEI")
     vix = yf.Ticker("^INDIAVIX")
@@ -705,6 +728,9 @@ def fetch_predictive_nifty_engine(
     else:
         df["VWAP"] = typical_price.rolling(20, min_periods=1).mean()
 
+    vwap_val = float(df["VWAP"].iloc[-1])
+    above_vwap = spot_ltp > vwap_val
+
     delta = df["Close"].diff()
     gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
     loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
@@ -731,49 +757,49 @@ def fetch_predictive_nifty_engine(
 
     if df["EMA9"].iloc[-1] > df["EMA20"].iloc[-1] > df["EMA50"].iloc[-1]:
         score += 30
-        plain_reasons.append("Short-term trend lines point UP")
+        plain_reasons.append("Trend lines aligned UP")
     elif df["EMA9"].iloc[-1] < df["EMA20"].iloc[-1] < df["EMA50"].iloc[-1]:
         score -= 30
-        plain_reasons.append("Short-term trend lines point DOWN")
+        plain_reasons.append("Trend lines aligned DOWN")
     elif df["EMA9"].iloc[-1] > df["EMA20"].iloc[-1]:
         score += 15
-        plain_reasons.append("Fast trend is turning slightly UP")
+        plain_reasons.append("Fast trend slightly UP")
     else:
         score -= 15
-        plain_reasons.append("Fast trend is turning slightly DOWN")
+        plain_reasons.append("Fast trend slightly DOWN")
 
-    if spot_ltp > df["VWAP"].iloc[-1]:
+    if above_vwap:
         score += 20
-        plain_reasons.append("Price is ABOVE average intraday price")
+        plain_reasons.append("Spot ABOVE VWAP")
     else:
         score -= 20
-        plain_reasons.append("Price is BELOW average intraday price")
+        plain_reasons.append("Spot BELOW VWAP")
 
     if latest_rsi > 55 and rsi_slope > 0:
         score += 25
-        plain_reasons.append("Buying energy is RISING")
+        plain_reasons.append("RSI rising above 55")
     elif latest_rsi < 45 and rsi_slope < 0:
         score -= 25
-        plain_reasons.append("Selling pressure is RISING")
+        plain_reasons.append("RSI falling below 45")
     elif rsi_slope > 3:
         score += 15
-        plain_reasons.append("Momentum is bouncing UP")
+        plain_reasons.append("RSI bouncing UP")
     elif rsi_slope < -3:
         score -= 15
-        plain_reasons.append("Momentum is slipping DOWN")
+        plain_reasons.append("RSI slipping DOWN")
 
     if hist_now > 0 and hist_now > hist_prev:
         score += 25
-        plain_reasons.append("Upside speed is picking up")
+        plain_reasons.append("MACD expanding UP")
     elif hist_now < 0 and hist_now < hist_prev:
         score -= 25
-        plain_reasons.append("Downside speed is picking up")
+        plain_reasons.append("MACD expanding DOWN")
     elif hist_now > hist_prev:
         score += 10
-        plain_reasons.append("Downward push is slowing")
+        plain_reasons.append("Downward push slowing")
     else:
         score -= 10
-        plain_reasons.append("Upward push is slowing")
+        plain_reasons.append("Upward push slowing")
 
     atm_strike = int(round(spot_ltp / 50) * 50)
     kite_oc = fetch_kite_option_chain_data(spot_ltp, expiry_iso, api_key, access_token)
@@ -787,20 +813,22 @@ def fetch_predictive_nifty_engine(
         live_ce_prem = oc_data["CE_LTP"]
         live_pe_prem = oc_data["PE_LTP"]
         oc_source = oc_data["Source"]
+        is_live_oc = bool(oc_data.get("IsLive", True))
 
         if pcr >= 1.15:
             score += 10
-            plain_reasons.append(f"Put support looks healthy (PCR {pcr})")
+            plain_reasons.append(f"Put support healthy (PCR {pcr})")
         elif pcr <= 0.70:
             score -= 10
-            plain_reasons.append(f"Call pressure is heavy (PCR {pcr})")
+            plain_reasons.append(f"Call pressure heavy (PCR {pcr})")
     else:
         pcr = 0.86
         max_pain = float(round((support_level + resistance_level) / 100) * 50)
         rec_strike = atm_strike
         live_ce_prem = 132.0
         live_pe_prem = 132.0
-        oc_source = "Estimated (Live option chain unavailable)"
+        oc_source = "Estimated Fallback (No Live Chain)"
+        is_live_oc = False
 
     score = max(-100, min(100, score))
 
@@ -811,31 +839,17 @@ def fetch_predictive_nifty_engine(
     pts_to_ce_40 = round(max(ce_40pt_trigger - spot_ltp, 0.0), 1)
     pts_to_pe_40 = round(max(spot_ltp - pe_40pt_trigger, 0.0), 1)
 
-    if score >= 35:
-        simple_verdict = "BUY CALL (CE)"
-        strength_label = "Strong Upward Move"
-        opt_type = "CE"
+    # Directional bias + room-to-fence + VWAP alignment checks
+    candidate_opt = "WAIT"
+    entry_prem = round(min(live_ce_prem, live_pe_prem), 2)
+    if score >= MIN_CONVICTION_SCORE and above_vwap and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
+        candidate_opt = "CE"
         entry_prem = round(live_ce_prem, 2)
-    elif 10 <= score < 35:
-        simple_verdict = "CAUTIOUS BUY CALL (CE)"
-        strength_label = "Weak / Early Upward Move"
-        opt_type = "CE"
-        entry_prem = round(live_ce_prem, 2)
-    elif -35 < score <= -10:
-        simple_verdict = "CAUTIOUS BUY PUT (PE)"
-        strength_label = "Weak / Early Downward Move"
-        opt_type = "PE"
+    elif score <= -MIN_CONVICTION_SCORE and (not above_vwap) and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
+        candidate_opt = "PE"
         entry_prem = round(live_pe_prem, 2)
-    elif score <= -35:
-        simple_verdict = "BUY PUT (PE)"
-        strength_label = "Strong Downward Move"
-        opt_type = "PE"
-        entry_prem = round(live_pe_prem, 2)
-    else:
-        simple_verdict = "SKIP TRADE (WAIT)"
-        strength_label = "Choppy / No Clear Direction"
-        opt_type = "WAIT"
-        entry_prem = round(min(live_ce_prem, live_pe_prem), 2)
+
+    session_ok, session_msg = _evaluate_session_guardrail(datetime.now(IST_ZONE), dte)
 
     if dist_up_pts <= 0:
         trigger_status = f"CE 40-Pt Trigger Reached (Above ₹{resistance_level:,.0f} ceiling)"
@@ -851,29 +865,55 @@ def fetch_predictive_nifty_engine(
             f"| PE Watch at ₹{pe_40pt_trigger:,.0f} ({pts_to_pe_40:.0f} pts away)"
         )
 
-    if not is_market_open:
-        skip_reason = "Market is closed—skip live buying right now and watch the 40-pt trigger levels below."
-    elif abs(score) < 10:
-        skip_reason = "Direction score is near zero—market is choppy, so skip buying until a 40-pt trigger is reached."
+    skip_reason = ""
+    if not session_ok:
+        skip_reason = session_msg
+    elif candidate_opt == "WAIT":
+        if abs(score) < MIN_CONVICTION_SCORE:
+            skip_reason = f"Conviction score {score:+d} is below ±{MIN_CONVICTION_SCORE} threshold—skip choppy signals."
+        elif score >= MIN_CONVICTION_SCORE and not above_vwap:
+            skip_reason = "Bullish score conflicts with spot trading below VWAP—wait for reclaim above VWAP."
+        elif score <= -MIN_CONVICTION_SCORE and above_vwap:
+            skip_reason = "Bearish score conflicts with spot trading above VWAP—wait for breakdown below VWAP."
+        elif score >= MIN_CONVICTION_SCORE and dist_up_pts < MIN_ROOM_TO_FENCE_PTS:
+            skip_reason = f"Only {dist_up_pts:.0f} pts below resistance ₹{resistance_level:,.0f}—too close to ceiling for a fresh CE buy."
+        elif score <= -MIN_CONVICTION_SCORE and dist_down_pts < MIN_ROOM_TO_FENCE_PTS:
+            skip_reason = f"Only {dist_down_pts:.0f} pts above support ₹{support_level:,.0f}—too close to floor for a fresh PE buy."
     elif dist_up_pts > ADVANCE_ALERT_POINTS and dist_down_pts > ADVANCE_ALERT_POINTS:
         skip_reason = (
-            f"Nifty is in the middle ({dist_up_pts:.0f} pts below ceiling ₹{resistance_level:,.0f}, "
-            f"{dist_down_pts:.0f} pts above floor ₹{support_level:,.0f})—skip until within 40 pts of ceiling or floor."
+            f"Nifty is mid-range ({dist_up_pts:.0f} pts below ceiling ₹{resistance_level:,.0f}, "
+            f"{dist_down_pts:.0f} pts above floor ₹{support_level:,.0f})—wait until inside 40-pt trigger."
         )
-    else:
-        skip_reason = ""
+    elif not is_live_oc and not allow_est:
+        skip_reason = "Live Kite/NSE option chain is unavailable—enable 'Allow Est. Prem. Sizing' or connect Kite to size live premiums."
 
-    sl_prem = round(entry_prem * 0.75, 2)
-    t1_prem = round(entry_prem * 1.35, 2)
-    t2_prem = round(entry_prem * 1.80, 2)
+    if skip_reason:
+        simple_verdict = "SKIP TRADE (GUARDRAIL)"
+        strength_label = "Filtered Out to Protect Capital"
+        opt_type = "WAIT"
+    elif candidate_opt == "CE":
+        simple_verdict = "BUY CALL (CE)"
+        strength_label = "Filtered Bullish Setup"
+        opt_type = "CE"
+    else:
+        simple_verdict = "BUY PUT (PE)"
+        strength_label = "Filtered Bearish Setup"
+        opt_type = "PE"
+
+    sl_prem = round(entry_prem * 0.80, 2)  # Tighter 20% premium stop-loss
+    t1_prem = round(entry_prem * 1.30, 2)
+    t2_prem = round(entry_prem * 1.65, 2)
 
     return {
         "Spot": round(spot_ltp, 2),
         "Change": spot_chg,
         "VIX": current_vix,
+        "VWAP": round(vwap_val, 2),
+        "AboveVWAP": above_vwap,
         "PCR": pcr,
         "MaxPain": max_pain,
         "OCSource": oc_source,
+        "IsLiveOC": is_live_oc,
         "RSI": round(latest_rsi, 1),
         "RSISlope": rsi_slope,
         "Score": score,
@@ -891,6 +931,7 @@ def fetch_predictive_nifty_engine(
         "PtsToCE40": pts_to_ce_40,
         "PtsToPE40": pts_to_pe_40,
         "TriggerStatus": trigger_status,
+        "SessionNote": session_msg,
         "SkipReason": skip_reason,
         "Expiry": expiry_label,
         "Entry": entry_prem,
@@ -904,10 +945,12 @@ def fetch_predictive_nifty_engine(
 intel = fetch_predictive_nifty_engine(
     expiry_choice,
     selected_expiry_iso,
+    dte_days,
     period_val,
     interval_val,
     kite_api_key,
     kite_access_token,
+    allow_estimated_action,
 )
 
 if not intel:
@@ -937,11 +980,10 @@ else:
     else:
         _run_sniper_auto_record()
 
-    # Single clear decision banner (no conflicting CE/PE banner when Skip Trade applies)
     if is_skip_now:
         st.warning(
-            f"### 🛑 SKIP TRADE FOR NOW — {intel['TriggerStatus']}\n"
-            f"{intel['SkipReason'] or 'Wait for a clear 40-pt trigger near ceiling or floor.'}"
+            f"### 🛑 SKIP TRADE — {intel['TriggerStatus']}\n"
+            f"**Guardrail Reason:** {intel['SkipReason'] or 'No high-conviction setup right now.'}"
         )
     elif intel["OptType"] == "CE":
         st.success(
@@ -952,24 +994,17 @@ else:
             f"### 👉 ACTION: {intel['SimpleVerdict']} — Strike: **{intel['Strike']} PE** ({intel['TriggerStatus']})"
         )
 
-    if intel["Score"] >= 35:
-        score_plain = "Strong Up"
-    elif intel["Score"] > 0:
-        score_plain = "Slightly Up (Weak)"
-    elif intel["Score"] <= -35:
-        score_plain = "Strong Down"
-    elif intel["Score"] < 0:
-        score_plain = "Slightly Down (Weak)"
-    else:
-        score_plain = "Flat / No Direction"
-
-    rsi_plain = "Rising" if intel["RSISlope"] > 1 else ("Falling" if intel["RSISlope"] < -1 else "Flat")
-    pcr_plain = "More Put Support" if intel["PCR"] >= 1.15 else ("More Call Pressure" if intel["PCR"] <= 0.70 else "Balanced / Mixed")
+    score_plain = (
+        "Strong Up" if intel["Score"] >= 35
+        else ("Strong Down" if intel["Score"] <= -35 else "Mixed / Below Threshold")
+    )
+    vwap_plain = "Above VWAP" if intel["AboveVWAP"] else "Below VWAP"
+    pcr_plain = "Put Support" if intel["PCR"] >= 1.15 else ("Call Pressure" if intel["PCR"] <= 0.70 else "Balanced")
 
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Nifty Now", f"₹{intel['Spot']:,.2f}", f"{intel['Change']:+.2f}% today")
-    m2.metric("Direction Strength", f"{intel['Score']:+d} / 100", score_plain)
-    m3.metric("Speed Gauge (RSI)", f"{intel['RSI']}", f"{rsi_plain} ({intel['RSISlope']:+.1f})")
+    m1.metric("Nifty Now", f"₹{intel['Spot']:,.2f}", f"{intel['Change']:+.2f}% · {vwap_plain}")
+    m2.metric("Direction Score", f"{intel['Score']:+d} / 100", score_plain)
+    m3.metric("Speed Gauge (RSI)", f"{intel['RSI']}", f"VWAP ₹{intel['VWAP']:,.0f} ({intel['RSISlope']:+.1f})")
     m4.metric(
         "40-Pt Triggers (CE / PE)",
         f"₹{intel['CE40Trigger']:,.0f} / ₹{intel['PE40Trigger']:,.0f}",
@@ -977,7 +1012,7 @@ else:
     )
     m5.metric("PCR / Pin Zone", f"{intel['PCR']} / ₹{intel['MaxPain']:,.0f}", f"{pcr_plain} · {intel['OCSource']}")
 
-    st.caption("Why the app leans this way: " + " • ".join(intel["Reasons"]))
+    st.caption("Signal & Guardrail Checks: " + " • ".join(intel["Reasons"]) + f" • Session: {intel['SessionNote']}")
 
     st.markdown("---")
 
@@ -986,49 +1021,43 @@ else:
     potential_profit_t1 = round((intel["T1"] - intel["Entry"]) * selected_qty, 2)
     potential_profit_t2 = round((intel["T2"] - intel["Entry"]) * selected_qty, 2)
 
-    st.markdown(f"### ✅ Simple Action Plan ({lot_multiplier} = {selected_qty} Qty)")
+    st.markdown(f"### ✅ Guardrailed Action Plan ({lot_multiplier} = {selected_qty} Qty)")
     pb1, pb2, pb3 = st.columns(3)
 
     with pb1:
-        st.markdown("#### 1. When to Enter")
-        if not is_market_open:
+        st.markdown("#### 1. Entry & Filter Gate")
+        if is_skip_now:
             st.write(
-                "• **Market is closed right now.** Do not place a live buy.\n"
-                f"• Watch **CE 40-Pt Trigger @ ₹{intel['CE40Trigger']:,.0f}** (ceiling ₹{intel['Resistance']:,.0f}) "
-                f"and **PE 40-Pt Trigger @ ₹{intel['PE40Trigger']:,.0f}** (floor ₹{intel['Support']:,.0f}) after **9:15 AM IST**."
-            )
-        elif is_skip_now:
-            st.write(
-                "• **Skip this trade right now.** Price is outside the 40-pt trigger zone or direction is unclear.\n"
-                f"• **40-Pt CE Trigger:** Nifty reaches **₹{intel['CE40Trigger']:,.0f}** ({intel['PtsToCE40']:.0f} pts away toward ₹{intel['Resistance']:,.0f}).\n"
-                f"• **40-Pt PE Trigger:** Nifty reaches **₹{intel['PE40Trigger']:,.0f}** ({intel['PtsToPE40']:.0f} pts away toward ₹{intel['Support']:,.0f})."
+                f"• **Do NOT enter right now.** {intel['SkipReason']}\n"
+                f"• **CE 40-Pt Watch:** **₹{intel['CE40Trigger']:,.0f}** ({intel['PtsToCE40']:.0f} pts away toward ₹{intel['Resistance']:,.0f}).\n"
+                f"• **PE 40-Pt Watch:** **₹{intel['PE40Trigger']:,.0f}** ({intel['PtsToPE40']:.0f} pts away toward ₹{intel['Support']:,.0f})."
             )
         else:
             st.write(
-                f"• Look at **{intel['Strike']} {intel['OptType']}** (~₹{intel['Entry']:.2f} est. premium).\n"
-                f"• **Cost for {selected_qty} qty:** ~**₹{total_investment:,.0f}**.\n"
-                f"• **Cancel plan** if Nifty crosses the opposite fence (**₹{intel['Support']:,.0f}** for CE / **₹{intel['Resistance']:,.0f}** for PE)."
+                f"• Contract: **{intel['Strike']} {intel['OptType']}** (~₹{intel['Entry']:.2f} ref. premium).\n"
+                f"• **Capital Required ({selected_qty} qty):** ~**₹{total_investment:,.0f}**.\n"
+                f"• **Invalidation:** Exit immediately if Nifty crosses opposite fence (**₹{intel['Support']:,.0f}** for CE / **₹{intel['Resistance']:,.0f}** for PE) or flips across VWAP (₹{intel['VWAP']:,.0f})."
             )
 
     with pb2:
-        st.markdown("#### 2. When to Take Profit")
+        st.markdown("#### 2. Profit Booking Plan")
         st.write(
-            f"• **First Profit (₹{intel['T1']:.2f}):** ~**+₹{potential_profit_t1:,.0f}** on {selected_qty} qty — take most or all profit here.\n"
-            f"• **Second Profit (₹{intel['T2']:.2f}):** ~**+₹{potential_profit_t2:,.0f}** only if the move stays strong.\n"
-            "• **Exit early** if the speed gauge turns against you or on weekly expiry afternoon when time decay speeds up."
+            f"• **Target 1 (₹{intel['T1']:.2f}):** ~**+₹{potential_profit_t1:,.0f}** on {selected_qty} qty — book primary gains here.\n"
+            f"• **Target 2 (₹{intel['T2']:.2f}):** ~**+₹{potential_profit_t2:,.0f}** only if trend & RSI stay aligned.\n"
+            "• **Time Exit:** Close before **14:15 IST** on expiry days or **15:10 IST** on regular days."
         )
 
     with pb3:
-        st.markdown("#### 3. Stop-Loss & Safety")
+        st.markdown("#### 3. Stop-Loss & Capital Shield")
         st.write(
-            f"• **Hard Stop-Loss (₹{intel['SL']:.2f}):** Max loss ~**₹{total_risk_amt:,.0f}** on {selected_qty} qty. Exit immediately if hit.\n"
-            "• **Skip when choppy:** Do not force trades when price is stuck between the 40-pt triggers.\n"
-            "• **Stick to 1 Lot** while learning and verify live option prices in your broker app."
+            f"• **Hard Stop-Loss (₹{intel['SL']:.2f}):** Max loss ~**₹{total_risk_amt:,.0f}** on {selected_qty} qty (20% premium risk cap).\n"
+            "• **No Revenge Trades:** Stop for the session after 2 stop-outs or when a guardrail flags chop/decay.\n"
+            "• **1-Lot Discipline:** Keep size modest on far/short expiries and verify broker depth before buying."
         )
 
     st.markdown("---")
 
-    st.subheader(f"📊 Price & Speed Chart ({timeframe_choice})")
+    st.subheader(f"📊 Price, VWAP & Speed Chart ({timeframe_choice})")
 
     df_c = intel["DataFrame"].tail(80)
     fig = make_subplots(
@@ -1072,6 +1101,17 @@ else:
             mode="lines",
             name="Trend Line (20 EMA)",
             line=dict(color="#FFD700", width=1.6),
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df_c.index,
+            y=df_c["VWAP"],
+            mode="lines",
+            name="VWAP",
+            line=dict(color="#FF9800", width=1.6, dash="longdash"),
         ),
         row=1,
         col=1,
