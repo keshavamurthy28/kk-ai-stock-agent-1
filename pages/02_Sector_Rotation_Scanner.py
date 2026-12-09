@@ -657,3 +657,5 @@ if df_sectors is not None and not df_sectors.empty and df_stocks is not None and
         )
 else:
     st.warning("⚠️ Unable to fetch sectoral index data right now. Please click **Refresh Live Data**.")
+from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("Sector_Rotation_Scanner")
