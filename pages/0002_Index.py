@@ -1627,3 +1627,5 @@ elif auto_refresh:
     time.sleep(60)
     st.cache_data.clear()
     st.rerun()
+    from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("Index")
