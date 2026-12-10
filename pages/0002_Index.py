@@ -176,7 +176,6 @@ def compute_bs_greeks(
         )
 
     theta_per_day = float(theta_annual / 365.0)
-    # Expiry-day afternoon accelerates theta decay
     if dte_days == 0:
         theta_per_day *= 1.35
 
@@ -235,21 +234,28 @@ def _get_kite_credentials() -> tuple[str, str, str, str]:
     return api_key, access_token, api_secret, request_token
 
 
-def get_kite_client():
-    """Returns an authenticated KiteConnect client if credentials are available."""
+def get_kite_client() -> tuple[Any, str | None, dict | None]:
+    """
+    Returns (kite_client, error_msg, profile_dict) after validating the session
+    so expired 6:00 AM tokens are caught immediately.
+    """
     try:
         from kiteconnect import KiteConnect
     except ImportError:
-        return None
+        return None, "`kiteconnect` package is not installed in requirements.txt.", None
 
     api_key, access_token, api_secret, request_token = _get_kite_credentials()
     if not api_key:
-        return None
+        return None, None, None
 
     kite = KiteConnect(api_key=api_key)
     if access_token:
         kite.set_access_token(access_token)
-        return kite
+        try:
+            prof = kite.profile()
+            return kite, None, prof
+        except Exception as exc:
+            return None, f"Kite session invalid/expired ({exc}). Generate a fresh Access Token.", None
 
     if api_secret and request_token:
         try:
@@ -258,36 +264,37 @@ def get_kite_client():
             if new_token:
                 st.session_state["kite_access_token"] = new_token
                 kite.set_access_token(new_token)
-                return kite
-        except Exception:
-            return None
+                prof = kite.profile()
+                return kite, None, prof
+        except Exception as exc:
+            return None, f"Kite token exchange failed: {exc}", None
 
-    return None
+    return None, "Kite API Key found, but Access Token is missing.", None
 
 
 @st.cache_data(ttl=3600)
-def fetch_kite_nfo_instruments(api_key: str, access_token: str) -> pd.DataFrame:
-    """Caches Kite NFO instruments for NIFTY options."""
+def fetch_kite_nfo_instruments(api_key: str, access_token: str) -> tuple[pd.DataFrame, str | None]:
+    """Caches Kite NFO instruments for NIFTY options for 1 hour."""
     if not api_key or not access_token:
-        return pd.DataFrame()
+        return pd.DataFrame(), "Missing Kite credentials"
     try:
         from kiteconnect import KiteConnect
         kite = KiteConnect(api_key=api_key)
         kite.set_access_token(access_token)
         inst = pd.DataFrame(kite.instruments("NFO"))
         if inst.empty:
-            return pd.DataFrame()
+            return pd.DataFrame(), "Empty NFO instrument list returned by Kite"
         nifty_opts = inst[
             (inst["name"] == "NIFTY")
             & (inst["instrument_type"].isin(["CE", "PE"]))
         ].copy()
         if nifty_opts.empty:
-            return pd.DataFrame()
+            return pd.DataFrame(), "No NIFTY options found in NFO instruments"
         nifty_opts["expiry_date"] = pd.to_datetime(nifty_opts["expiry"]).dt.date
         nifty_opts["strike"] = nifty_opts["strike"].astype(float)
-        return nifty_opts
-    except Exception:
-        return pd.DataFrame()
+        return nifty_opts, None
+    except Exception as exc:
+        return pd.DataFrame(), f"NFO instruments error: {exc}"
 
 
 @st.cache_data(ttl=15)
@@ -314,19 +321,19 @@ def fetch_kite_option_chain(
     access_token: str,
     dte_days: int,
     iv_pct: float,
-):
+) -> tuple[dict | None, str | None]:
     """Builds option chain, PCR, Max Pain, Delta & Theta from connected Kite account."""
     if not api_key or not access_token:
-        return None
+        return None, None
 
-    opts_df = fetch_kite_nfo_instruments(api_key, access_token)
+    opts_df, inst_err = fetch_kite_nfo_instruments(api_key, access_token)
     if opts_df.empty:
-        return None
+        return None, inst_err
 
     target_date = date.fromisoformat(selected_expiry_iso)
     available_dates = sorted(opts_df["expiry_date"].dropna().unique())
     if not available_dates:
-        return None
+        return None, "No active NIFTY expiry dates in Kite NFO"
 
     future_or_eq = [d for d in available_dates if d >= target_date]
     matched_date = future_or_eq[0] if future_or_eq else available_dates[-1]
@@ -336,7 +343,7 @@ def fetch_kite_option_chain(
         & ((opts_df["strike"] - spot_ltp).abs() <= 500.0)
     ].copy()
     if exp_df.empty:
-        return None
+        return None, f"No strikes within ±500 pts of {spot_ltp:.0f} for {matched_date}"
 
     try:
         from kiteconnect import KiteConnect
@@ -350,6 +357,9 @@ def fetch_kite_option_chain(
             q = kite.quote(batch)
             if isinstance(q, dict):
                 quote_map.update(q)
+
+        if not quote_map:
+            return None, "Kite quote() returned empty data (check NFO market data subscription/token)"
 
         by_strike: dict[float, dict] = {}
         total_ce_oi = 0.0
@@ -401,7 +411,7 @@ def fetch_kite_option_chain(
 
         chain_rows = [by_strike[k] for k in sorted(by_strike.keys())]
         if not chain_rows:
-            return None
+            return None, "No strike rows parsed from Kite quotes"
 
         pcr = round(total_pe_oi / total_ce_oi, 2) if total_ce_oi > 0 else 1.0
         min_pain = float("inf")
@@ -460,9 +470,9 @@ def fetch_kite_option_chain(
             "PE_Theta": atm_pe_g["theta_day"],
             "IsLive": True,
             "ChainDF": table_df,
-        }
-    except Exception:
-        return None
+        }, None
+    except Exception as exc:
+        return None, f"Kite option chain fetch failed: {exc}"
 
 
 # ---------------------------------------------------------
@@ -679,19 +689,17 @@ label_to_iso = {item["label"]: item["iso"] for item in active_expiries}
 with st.sidebar:
     st.header("🔗 Kite Connect Status")
     api_key_in, access_token_in, api_secret_in, req_token_in = _get_kite_credentials()
-    kite_client = get_kite_client()
+    kite_client, kite_auth_err, kite_profile = get_kite_client()
 
-    if kite_client is not None:
+    if kite_client is not None and kite_profile is not None:
         st.success("Connected to Zerodha Kite")
-        try:
-            profile = kite_client.profile()
-            st.caption(f"User: **{profile.get('user_name', 'Connected')}** ({profile.get('user_id', '')})")
-        except Exception:
-            pass
+        st.caption(f"User: **{kite_profile.get('user_name', 'Connected')}** ({kite_profile.get('user_id', '')})")
+    elif kite_auth_err:
+        st.error(kite_auth_err)
     else:
         st.info("Kite not connected — showing Greeks + reference chain + exact LTP option")
 
-    with st.expander("Configure Kite Session", expanded=False):
+    with st.expander("Configure Kite Session", expanded=bool(kite_auth_err)):
         k_api = st.text_input("Kite API Key", value=api_key_in, type="password")
         k_tok = st.text_input("Kite Access Token", value=access_token_in, type="password")
         k_sec = st.text_input("API Secret (optional)", value=api_secret_in, type="password")
@@ -708,8 +716,8 @@ with st.sidebar:
     st.header("🛡️ Loss Guardrails & Auto-Log")
     allow_est_sizing = st.toggle(
         "Allow Est. Prem. Sizing",
-        value=False,
-        help="When off, active BUY sizing requires Live Kite/NSE option chain or Exact LTP override.",
+        value=True,
+        help="Allows valid CE/PE signals to execute and log using BS-estimated option premiums when live Kite/NSE chain quotes are unavailable.",
     )
     enforce_session_gate = st.toggle(
         "Enforce Timing Guardrail",
@@ -791,7 +799,6 @@ with col_c5:
         "⏱️ Chart Speed", ["15m (Intraday)", "5m (Quick Scalp)", "1h (Broader Move)"], index=0
     )
 
-# Always-active Exact LTP box + optional apply toggle
 ltp_col1, ltp_col2 = st.columns([1.8, 1.5])
 with ltp_col1:
     use_exact_ltp = st.checkbox(
@@ -807,7 +814,6 @@ with ltp_col2:
         step=0.05,
     )
 
-# Paste / Upload Screenshot box
 with st.expander("📸 Paste or Upload Screenshot (For Your Current Screen Moment)", expanded=False):
     pasted_screenshot = st.file_uploader(
         "Paste (Ctrl+V / Cmd+V) or drag-and-drop your option chain / broker screenshot",
@@ -1156,7 +1162,7 @@ def fetch_predictive_nifty_engine(
         score -= 10
 
     atm_strike = int(round(spot_ltp / 50) * 50)
-    kite_oc = fetch_kite_option_chain(
+    kite_oc, kite_oc_err = fetch_kite_option_chain(
         spot_ltp, expiry_iso, kite_api_key, kite_access_token, dte_days=dte, iv_pct=current_vix
     )
     nse_oc = None if kite_oc else fetch_live_nse_option_chain(
@@ -1209,7 +1215,11 @@ def fetch_predictive_nifty_engine(
         pe_g = compute_bs_greeks(spot_ltp, float(rec_strike), dte, "PE", iv_pct=current_vix)
         ce_delta, ce_theta = ce_g["delta"], ce_g["theta_day"]
         pe_delta, pe_theta = pe_g["delta"], pe_g["theta_day"]
-        oc_source = "Estimated Reference (Verify on Kite)"
+        oc_source = (
+            f"Estimated Reference ({kite_oc_err})"
+            if kite_oc_err
+            else "Estimated Reference (Verify on Kite)"
+        )
         is_live_oc = False
         chain_df = ref_df
 
@@ -1261,6 +1271,7 @@ def fetch_predictive_nifty_engine(
         "PCR": pcr,
         "MaxPain": max_pain,
         "OCSource": oc_source,
+        "KiteOCError": kite_oc_err,
         "IsLiveOC": is_live_oc,
         "RSI": round(latest_rsi, 1),
         "RSISlope": rsi_slope,
@@ -1501,6 +1512,11 @@ else:
 
     if not is_buy_signal and block_reasons:
         st.warning(f"🛡️ **Loss Guardrail Active:** {' • '.join(block_reasons)}")
+    elif is_buy_signal and not intel["IsLiveOC"] and not use_exact_ltp:
+        st.info(
+            "ℹ️ **Estimated Premium Mode:** Signal is active using Black-Scholes estimated LTP. "
+            "Verify exact option LTP on Kite or check **Apply Exact Option LTP** above."
+        )
 
     st.markdown("### 🎯 Top Action Table: What to Trade, Delta/Theta, Lots Needed & Exit Rules")
     st.caption(
@@ -1619,13 +1635,12 @@ else:
             language="json",
         )
 
+from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("Index")
+
 if live_stream and is_market_open:
     time.sleep(15)
-    st.cache_data.clear()
     st.rerun()
 elif auto_refresh:
     time.sleep(60)
-    st.cache_data.clear()
     st.rerun()
-    from utils.auto_end_recorder import end_of_page_auto_record
-end_of_page_auto_record("Index")
