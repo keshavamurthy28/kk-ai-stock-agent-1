@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 from datetime import date, datetime, time as dt_time, timedelta
 import json
+import math
 import os
 from pathlib import Path
 import time
@@ -15,6 +16,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import pytz
 import requests
+from scipy.stats import norm
 import streamlit as st
 import yfinance as yf
 
@@ -163,6 +165,29 @@ def get_active_nifty_expiries(today_iso: str) -> list[dict]:
     ]
 
 
+def _estimate_bs_option_price(
+    spot: float,
+    strike: float,
+    dte_days: int,
+    opt_type: str,
+    iv_pct: float = 15.5,
+    rate: float = 0.065,
+) -> float:
+    """Black-Scholes option premium estimate used when live Kite/NSE chain is offline."""
+    if spot <= 0 or strike <= 0:
+        return 132.0
+    sigma = max(float(iv_pct) / 100.0, 0.08)
+    t_years = max(float(dte_days), 0.35) / 365.0
+    sqrt_t = math.sqrt(t_years)
+    d1 = (math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * t_years) / (sigma * sqrt_t)
+    d2 = d1 - sigma * sqrt_t
+    if opt_type.upper() == "CE":
+        price = spot * norm.cdf(d1) - strike * math.exp(-rate * t_years) * norm.cdf(d2)
+    else:
+        price = strike * math.exp(-rate * t_years) * norm.cdf(-d2) - spot * norm.cdf(-d1)
+    return round(max(float(price), 3.5), 2)
+
+
 def _get_kite_credentials() -> tuple[str, str]:
     sec = {}
     try:
@@ -208,7 +233,23 @@ def _fetch_kite_nifty_instruments(api_key: str, access_token: str) -> pd.DataFra
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=15)
+def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
+    if not api_key or not access_token:
+        return None
+    try:
+        from kiteconnect import KiteConnect
+
+        kite = KiteConnect(api_key=api_key)
+        kite.set_access_token(access_token)
+        ltp_resp = kite.ltp(["NSE:NIFTY 50"])
+        val = ltp_resp.get("NSE:NIFTY 50", {}).get("last_price")
+        return float(val) if val is not None else None
+    except Exception:
+        return None
+
+
+@st.cache_data(ttl=15)
 def fetch_kite_option_chain_data(spot_ltp: float, expiry_iso: str, api_key: str, access_token: str):
     """Matches Index page's Kite option chain source (PCR, Max Pain, ATM LTP)."""
     opts_df = _fetch_kite_nifty_instruments(api_key, access_token)
@@ -304,7 +345,7 @@ def fetch_kite_option_chain_data(spot_ltp: float, expiry_iso: str, api_key: str,
         return None
 
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=15)
 def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
     """Fallback NSE option chain lookup aligned to selected expiry_iso."""
     nse_oc_fn = None
@@ -654,8 +695,8 @@ with col_c3:
 with col_c4:
     allow_estimated_action = st.toggle(
         "Allow Est. Prem. Sizing",
-        value=False,
-        help="When off, active BUY premium targets require Live Kite/NSE option chain data.",
+        value=True,
+        help="Allows valid CE/PE signals to execute and log using Black-Scholes estimated premiums when live Kite/NSE chain is offline.",
     )
     log_to_pa = st.toggle(
         "Push to Profit Analyser",
@@ -690,7 +731,7 @@ period_val, interval_val = tf_map[timeframe_choice]
 # ---------------------------------------------------------
 # 2. PREDICTIVE TREND & GUARDRAIL ENGINE
 # ---------------------------------------------------------
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=15)
 def fetch_predictive_nifty_engine(
     expiry_label: str,
     expiry_iso: str,
@@ -710,7 +751,8 @@ def fetch_predictive_nifty_engine(
     if df is None or df.empty or len(df) < 30:
         return None
 
-    spot_ltp = float(df["Close"].iloc[-1])
+    kite_spot = fetch_kite_spot_ltp(api_key, access_token)
+    spot_ltp = float(kite_spot) if kite_spot is not None else float(df["Close"].iloc[-1])
     prev_close = float(df["Close"].iloc[-2])
     spot_chg = round(((spot_ltp - prev_close) / prev_close) * 100, 2)
     current_vix = round(float(df_vix["Close"].iloc[-1]), 2) if not df_vix.empty else 15.57
@@ -825,9 +867,9 @@ def fetch_predictive_nifty_engine(
         pcr = 0.86
         max_pain = float(round((support_level + resistance_level) / 100) * 50)
         rec_strike = atm_strike
-        live_ce_prem = 132.0
-        live_pe_prem = 132.0
-        oc_source = "Estimated Fallback (No Live Chain)"
+        live_ce_prem = _estimate_bs_option_price(spot_ltp, float(rec_strike), dte, "CE", iv_pct=current_vix)
+        live_pe_prem = _estimate_bs_option_price(spot_ltp, float(rec_strike), dte, "PE", iv_pct=current_vix)
+        oc_source = "Estimated BS Fallback (Verify on Kite)"
         is_live_oc = False
 
     score = max(-100, min(100, score))
@@ -852,17 +894,17 @@ def fetch_predictive_nifty_engine(
     session_ok, session_msg = _evaluate_session_guardrail(datetime.now(IST_ZONE), dte)
 
     if dist_up_pts <= 0:
-        trigger_status = f"CE 40-Pt Trigger Reached (Above ₹{resistance_level:,.0f} ceiling)"
+        trigger_status = f"CE Ceiling Broken (Above ₹{resistance_level:,.0f})"
     elif dist_down_pts <= 0:
-        trigger_status = f"PE 40-Pt Trigger Reached (Below ₹{support_level:,.0f} floor)"
+        trigger_status = f"PE Floor Broken (Below ₹{support_level:,.0f})"
     elif dist_up_pts <= ADVANCE_ALERT_POINTS:
-        trigger_status = f"CE 40-Pt Trigger ACTIVE (Within {dist_up_pts:.0f} pts of ₹{resistance_level:,.0f} ceiling)"
+        trigger_status = f"Near Upside Ceiling ({dist_up_pts:.0f} pts below ₹{resistance_level:,.0f})"
     elif dist_down_pts <= ADVANCE_ALERT_POINTS:
-        trigger_status = f"PE 40-Pt Trigger ACTIVE (Within {dist_down_pts:.0f} pts of ₹{support_level:,.0f} floor)"
+        trigger_status = f"Near Downside Floor ({dist_down_pts:.0f} pts above ₹{support_level:,.0f})"
     else:
         trigger_status = (
-            f"Waiting for 40-Pt Trigger — CE Watch at ₹{ce_40pt_trigger:,.0f} ({pts_to_ce_40:.0f} pts away) "
-            f"| PE Watch at ₹{pe_40pt_trigger:,.0f} ({pts_to_pe_40:.0f} pts away)"
+            f"Clear Runway — {dist_up_pts:.0f} pts to ceiling ₹{resistance_level:,.0f} "
+            f"| {dist_down_pts:.0f} pts to floor ₹{support_level:,.0f}"
         )
 
     skip_reason = ""
@@ -879,11 +921,6 @@ def fetch_predictive_nifty_engine(
             skip_reason = f"Only {dist_up_pts:.0f} pts below resistance ₹{resistance_level:,.0f}—too close to ceiling for a fresh CE buy."
         elif score <= -MIN_CONVICTION_SCORE and dist_down_pts < MIN_ROOM_TO_FENCE_PTS:
             skip_reason = f"Only {dist_down_pts:.0f} pts above support ₹{support_level:,.0f}—too close to floor for a fresh PE buy."
-    elif dist_up_pts > ADVANCE_ALERT_POINTS and dist_down_pts > ADVANCE_ALERT_POINTS:
-        skip_reason = (
-            f"Nifty is mid-range ({dist_up_pts:.0f} pts below ceiling ₹{resistance_level:,.0f}, "
-            f"{dist_down_pts:.0f} pts above floor ₹{support_level:,.0f})—wait until inside 40-pt trigger."
-        )
     elif not is_live_oc and not allow_est:
         skip_reason = "Live Kite/NSE option chain is unavailable—enable 'Allow Est. Prem. Sizing' or connect Kite to size live premiums."
 
@@ -1193,9 +1230,9 @@ else:
             language="json",
         )
 
+from utils.auto_end_recorder import end_of_page_auto_record
+end_of_page_auto_record("Index_Options_Alpha_Sniper.py")
+
 if auto_refresh:
     time.sleep(60)
-    st.cache_data.clear()
     st.rerun()
-    from utils.auto_end_recorder import end_of_page_auto_record
-end_of_page_auto_record("Index_Options_Alpha_Sniper.py")
