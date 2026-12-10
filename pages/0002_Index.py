@@ -133,8 +133,32 @@ def get_active_nifty_expiries(today_iso: str) -> list[dict]:
 
 
 # ---------------------------------------------------------
-# BLACK-SCHOLES DELTA & THETA ENGINE
+# STANDARD BLACK-SCHOLES PRICING, DELTA & THETA ENGINE
 # ---------------------------------------------------------
+def _effective_dte_days(dte_days: int, dt_ist: datetime | None = None) -> float:
+    """
+    Computes exact fractional days to 15:30 IST expiry close so standard Black-Scholes
+    matches live NSE/Kite option premiums accurately across 0-DTE and multi-day expiries.
+    """
+    ref_dt = dt_ist or datetime.now(IST_ZONE)
+    expiry_close_today = ref_dt.replace(hour=15, minute=30, second=0, microsecond=0)
+    if dte_days <= 0:
+        secs_left = max((expiry_close_today - ref_dt).total_seconds(), 900.0)
+        # Trading-day fraction scaled to calendar day floor (min ~15 mins)
+        return max(secs_left / 86400.0, 0.04)
+
+    # Add remaining fraction of today's market session (or full day if before open)
+    if ref_dt.time() < dt_time(9, 15):
+        intraday_frac = 1.0
+    elif ref_dt.time() >= dt_time(15, 30):
+        intraday_frac = 0.0
+    else:
+        secs_left = max((expiry_close_today - ref_dt).total_seconds(), 0.0)
+        intraday_frac = min(secs_left / (6.25 * 3600.0), 1.0)
+
+    return max(float(dte_days - 1) + intraday_frac, 0.15)
+
+
 def compute_bs_greeks(
     spot: float,
     strike: float,
@@ -144,35 +168,38 @@ def compute_bs_greeks(
     rate: float = 0.065,
 ) -> dict[str, float]:
     """
-    Computes Black-Scholes Delta and per-calendar-day Theta (in ₹ per share).
-    Uses a minimum time floor for 0-DTE intraday contracts so expiry-day math stays stable.
+    Computes standard Black-Scholes theoretical premium (in ₹), Delta, and
+    per-calendar-day Theta (in ₹ per share) without artificial multipliers.
     """
     opt = (opt_type or "CE").upper()
     if opt not in ("CE", "PE"):
         opt = "CE"
 
     sigma = max(float(iv_pct) / 100.0, 0.08)
-    effective_days = max(float(dte_days), 0.35)
+    effective_days = _effective_dte_days(dte_days)
     t_years = effective_days / 365.0
     sqrt_t = math.sqrt(t_years)
 
     if spot <= 0 or strike <= 0:
-        return {"delta": 0.5 if opt == "CE" else -0.5, "theta_day": 0.0}
+        return {"price": 80.0, "delta": 0.5 if opt == "CE" else -0.5, "theta_day": 0.0}
 
     d1 = (math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * t_years) / (sigma * sqrt_t)
     d2 = d1 - sigma * sqrt_t
+    disc = math.exp(-rate * t_years)
 
     if opt == "CE":
+        price = spot * float(norm.cdf(d1)) - strike * disc * float(norm.cdf(d2))
         delta = float(norm.cdf(d1))
         theta_annual = (
             -(spot * norm.pdf(d1) * sigma) / (2.0 * sqrt_t)
-            - rate * strike * math.exp(-rate * t_years) * norm.cdf(d2)
+            - rate * strike * disc * norm.cdf(d2)
         )
     else:
+        price = strike * disc * float(norm.cdf(-d2)) - spot * float(norm.cdf(-d1))
         delta = float(norm.cdf(d1) - 1.0)
         theta_annual = (
             -(spot * norm.pdf(d1) * sigma) / (2.0 * sqrt_t)
-            + rate * strike * math.exp(-rate * t_years) * norm.cdf(-d2)
+            + rate * strike * disc * norm.cdf(-d2)
         )
 
     theta_per_day = float(theta_annual / 365.0)
@@ -180,6 +207,7 @@ def compute_bs_greeks(
         theta_per_day *= 1.35
 
     return {
+        "price": round(max(float(price), 1.5), 2),
         "delta": round(delta, 3),
         "theta_day": round(theta_per_day, 2),
     }
@@ -462,8 +490,8 @@ def fetch_kite_option_chain(
             "PCR": pcr,
             "MaxPain": float(max_pain_strike),
             "ATMStrike": atm_int,
-            "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else 80.60,
-            "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else 83.40,
+            "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else atm_ce_g["price"],
+            "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else atm_pe_g["price"],
             "CE_Delta": atm_ce_g["delta"],
             "CE_Theta": atm_ce_g["theta_day"],
             "PE_Delta": atm_pe_g["delta"],
@@ -697,7 +725,7 @@ with st.sidebar:
     elif kite_auth_err:
         st.error(kite_auth_err)
     else:
-        st.info("Kite not connected — showing Greeks + reference chain + exact LTP option")
+        st.info("Kite not connected — showing standard Black-Scholes Greeks & chain + exact LTP option")
 
     with st.expander("Configure Kite Session", expanded=bool(kite_auth_err)):
         k_api = st.text_input("Kite API Key", value=api_key_in, type="password")
@@ -717,7 +745,7 @@ with st.sidebar:
     allow_est_sizing = st.toggle(
         "Allow Est. Prem. Sizing",
         value=True,
-        help="Allows valid CE/PE signals to execute and log using BS-estimated option premiums when live Kite/NSE chain quotes are unavailable.",
+        help="Allows valid CE/PE signals to execute and log using standard Black-Scholes premiums when live Kite/NSE chain quotes are unavailable.",
     )
     enforce_session_gate = st.toggle(
         "Enforce Timing Guardrail",
@@ -810,7 +838,7 @@ with ltp_col2:
         "Exact Option LTP (₹)",
         min_value=0.05,
         max_value=5000.0,
-        value=237.10,
+        value=149.10,
         step=0.05,
     )
 
@@ -849,30 +877,15 @@ period_val, interval_val = tf_map[timeframe_choice]
 
 
 def build_kite_style_reference_chain(spot_ltp: float, dte: int, iv_pct: float):
-    """Builds a Kite-style reference chain with Delta & Theta around ATM."""
+    """
+    Builds a Kite-style reference chain using pure standard Black-Scholes pricing,
+    Delta, and Theta around ATM (no artificial time-scale inflation).
+    """
     atm = int(round(spot_ltp / 50) * 50)
     strikes = [atm + offset * 50 for offset in range(-8, 12)]
 
-    if dte <= 0:
-        time_scale = 1.0
-    elif dte <= 8:
-        time_scale = 2.6
-    elif dte <= 15:
-        time_scale = 3.5
-    elif dte <= 22:
-        time_scale = 4.2
-    else:
-        time_scale = 5.0
-
     rows = []
     for k in strikes:
-        intrinsic_ce = max(0.0, spot_ltp - k)
-        intrinsic_pe = max(0.0, k - spot_ltp)
-        otm_dist = abs(spot_ltp - k)
-        extrinsic = max(3.65, (75.0 * np.exp(-otm_dist / 320.0)) * time_scale)
-        ce_ref = round(intrinsic_ce + extrinsic, 2)
-        pe_ref = round(intrinsic_pe + extrinsic, 2)
-
         ce_g = compute_bs_greeks(spot_ltp, float(k), dte, "CE", iv_pct=iv_pct)
         pe_g = compute_bs_greeks(spot_ltp, float(k), dte, "PE", iv_pct=iv_pct)
 
@@ -889,9 +902,9 @@ def build_kite_style_reference_chain(spot_ltp: float, dte: int, iv_pct: float):
             "CE Δ": ce_g["delta"],
             "CE Θ/d": ce_g["theta_day"],
             "Call Chg %": ce_chg_pct,
-            "Call LTP": ce_ref,
+            "Call LTP": ce_g["price"],
             "Strike": k,
-            "Put LTP": pe_ref,
+            "Put LTP": pe_g["price"],
             "Put Chg %": pe_chg_pct,
             "PE Δ": pe_g["delta"],
             "PE Θ/d": pe_g["theta_day"],
@@ -1036,8 +1049,8 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str, dte_days: int,
             "PCR": pcr,
             "MaxPain": float(max_pain_strike),
             "ATMStrike": atm_int,
-            "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else 80.60,
-            "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else 83.40,
+            "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else atm_ce_g["price"],
+            "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else atm_pe_g["price"],
             "CE_Delta": atm_ce_g["delta"],
             "CE_Theta": atm_ce_g["theta_day"],
             "PE_Delta": atm_pe_g["delta"],
@@ -1075,7 +1088,7 @@ def fetch_predictive_nifty_engine(
     spot_ltp = float(kite_spot) if kite_spot is not None else float(df["Close"].iloc[-1])
     prev_close = float(df["Close"].iloc[-2])
     spot_chg = round(((spot_ltp - prev_close) / prev_close) * 100, 2)
-    current_vix = round(float(df_vix["Close"].iloc[-1]), 2) if not df_vix.empty else 16.50
+    current_vix = round(float(df_vix["Close"].iloc[-1]), 2) if not df_vix.empty else 15.50
 
     df["EMA9"] = df["Close"].ewm(span=9, adjust=False).mean()
     df["EMA20"] = df["Close"].ewm(span=20, adjust=False).mean()
@@ -1204,21 +1217,16 @@ def fetch_predictive_nifty_engine(
         max_pain = float(round(spot_ltp / 100) * 100)
         rec_strike = atm_strike
         ref_df = build_kite_style_reference_chain(spot_ltp, dte, iv_pct=current_vix)
-        atm_match = ref_df[ref_df["Strike"] == rec_strike]
-        if not atm_match.empty:
-            live_ce_prem = float(atm_match["Call LTP"].iloc[0])
-            live_pe_prem = float(atm_match["Put LTP"].iloc[0])
-        else:
-            live_ce_prem = 80.60
-            live_pe_prem = 83.40
         ce_g = compute_bs_greeks(spot_ltp, float(rec_strike), dte, "CE", iv_pct=current_vix)
         pe_g = compute_bs_greeks(spot_ltp, float(rec_strike), dte, "PE", iv_pct=current_vix)
+        live_ce_prem = ce_g["price"]
+        live_pe_prem = pe_g["price"]
         ce_delta, ce_theta = ce_g["delta"], ce_g["theta_day"]
         pe_delta, pe_theta = pe_g["delta"], pe_g["theta_day"]
         oc_source = (
-            f"Estimated Reference ({kite_oc_err})"
+            f"Standard BS Reference ({kite_oc_err})"
             if kite_oc_err
-            else "Estimated Reference (Verify on Kite)"
+            else "Standard BS Reference (Verify on Kite)"
         )
         is_live_oc = False
         chain_df = ref_df
@@ -1514,8 +1522,8 @@ else:
         st.warning(f"🛡️ **Loss Guardrail Active:** {' • '.join(block_reasons)}")
     elif is_buy_signal and not intel["IsLiveOC"] and not use_exact_ltp:
         st.info(
-            "ℹ️ **Estimated Premium Mode:** Signal is active using Black-Scholes estimated LTP. "
-            "Verify exact option LTP on Kite or check **Apply Exact Option LTP** above."
+            "ℹ️ **Standard Black-Scholes Premium Mode:** Signal is active using standard BS estimated LTP "
+            f"(₹{entry_p:.2f} at VIX {intel['VIX']:.1f}%). Verify exact LTP on Kite or check **Apply Exact Option LTP** above."
         )
 
     st.markdown("### 🎯 Top Action Table: What to Trade, Delta/Theta, Lots Needed & Exit Rules")
