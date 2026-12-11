@@ -12,6 +12,8 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 
+from utils.auto_end_recorder import end_of_page_auto_record
+
 st.set_page_config(
     page_title="App, Risk Guardrail & Profit Analyser",
     layout="wide",
@@ -86,7 +88,6 @@ def _fetch_ledger_from_github() -> list[dict[str, Any]] | None:
 
 
 def _sync_ledger_to_github(trades: list[dict[str, Any]], commit_msg: str) -> bool:
-    """Pushes ledger JSON to GitHub when GITHUB_TOKEN is configured in st.secrets."""
     token, repo, branch, gh_path = _gh_config()
     if not token:
         return False
@@ -135,7 +136,6 @@ def _load_tracker_df() -> pd.DataFrame:
 
 
 def _merge_trades_by_id(primary: list[dict[str, Any]], secondary: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Merges two trade lists without losing historical rows, preferring primary on duplicate trade_id."""
     merged: dict[str, dict[str, Any]] = {}
     order: list[str] = []
 
@@ -175,7 +175,6 @@ def _load_initial_trades(pull_remote: bool = False) -> list[dict[str, Any]]:
 
     combined = _merge_trades_by_id(session_trades, disk_trades)
 
-    # Pull from GitHub if requested or if local/session ledger is empty and token is available
     if pull_remote or not combined:
         gh_trades = _fetch_ledger_from_github()
         if isinstance(gh_trades, list) and gh_trades:
@@ -214,7 +213,6 @@ def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
 
 
 def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
-    """Computes realized/settled PnL (₹) based on outcome status, or 0.0 if still OPEN/SKIPPED."""
     status = str(trade.get("status", "OPEN")).upper()
     qty = max(int(trade.get("qty", LOT_SIZE) or LOT_SIZE), 1)
     entry = float(trade.get("entry", 0.0) or 0.0)
@@ -243,8 +241,22 @@ def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
     return 0.0
 
 
+def _compute_projected_pnl_rs(trade: dict[str, Any]) -> float:
+    """Projects PnL toward T1 if entry & t1 exist, or realized PnL if already closed."""
+    status = str(trade.get("status", "OPEN")).upper()
+    if status in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT"):
+        return _compute_trade_pnl_rs(trade)
+    if status == "SKIPPED":
+        return 0.0
+    qty = max(int(trade.get("qty", LOT_SIZE) or LOT_SIZE), 1)
+    entry = float(trade.get("entry", 0.0) or 0.0)
+    t1 = float(trade.get("t1", 0.0) or 0.0)
+    if entry > 0 and t1 > 0:
+        return round((t1 - entry) * qty, 2)
+    return 0.0
+
+
 def _compute_open_sl_risk_rs(trade: dict[str, Any]) -> float:
-    """Computes worst-case stop-loss risk (₹) if trade is still active/open."""
     status = str(trade.get("status", "OPEN")).upper()
     if status not in ("OPEN", "AUTO_TRACKED"):
         return 0.0
@@ -288,6 +300,7 @@ def _build_ledger_history_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
     for idx, t in enumerate(trades):
         dt_ist = _parse_trade_ist_dt(t)
         pnl_rs = _compute_trade_pnl_rs(t)
+        proj_pnl_rs = _compute_projected_pnl_rs(t)
         sl_risk_rs = _compute_open_sl_risk_rs(t)
         status_u = str(t.get("status", "OPEN")).upper()
         is_closed = status_u in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT")
@@ -328,6 +341,7 @@ def _build_ledger_history_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             "Is_Loss": is_closed and pnl_rs < 0,
             "Exit Px": t.get("exit_price"),
             "PnL (₹)": pnl_rs,
+            "Proj T1 PnL (₹)": proj_pnl_rs,
             "Open SL Risk (₹)": sl_risk_rs,
             "Notes": str(t.get("notes", "")),
         })
@@ -341,6 +355,7 @@ def _summarize_period(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
     for key, grp in df.groupby(group_col, dropna=False):
         closed_grp = grp[grp["Is_Closed"]]
         realized = round(float(closed_grp["PnL (₹)"].sum()), 2) if not closed_grp.empty else 0.0
+        proj_t1 = round(float(grp["Proj T1 PnL (₹)"].sum()), 2)
         wins_cnt = int(closed_grp["Is_Win"].sum()) if not closed_grp.empty else 0
         losses_cnt = int(closed_grp["Is_Loss"].sum()) if not closed_grp.empty else 0
         closed_cnt = len(closed_grp)
@@ -348,11 +363,12 @@ def _summarize_period(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
         open_risk = round(float(grp["Open SL Risk (₹)"].sum()), 2)
         records.append({
             group_col: str(key),
-            "Total Trades": int(len(grp)),
+            "Total Setups": int(len(grp)),
             "Closed": closed_cnt,
             "W / L": f"{wins_cnt}W / {losses_cnt}L",
             "Win Rate %": win_rate,
             "Closed PnL (₹)": realized,
+            "Proj T1 PnL (₹)": proj_t1,
             "Open SL Risk (₹)": open_risk,
         })
     out = pd.DataFrame(records)
@@ -372,8 +388,8 @@ with h1:
     st.title("🛡️ App, Risk Guardrail & Profit Analyser")
     st.markdown(
         "Centralized control tower connected to **`market_tracker_log.csv`**, **`live_scanner_picks`**, "
-        "and **`profit_analyser_trades`**—enforcing your **daily max-loss cap**, tracking **win/loss outcomes** "
-        "across **dates, weeks, months, years & all pages**, and evaluating **PnL expectancy**."
+        "and **`profit_analyser_trades`**—auto-recording across **all pages**, enforcing your **daily max-loss cap**, "
+        "tracking **win/loss outcomes & projections**, and rolling up across **dates, weeks, months & years**."
     )
 
 with h2:
@@ -388,7 +404,12 @@ with h2:
         if st.button("☁️ Pull GH", use_container_width=True, help="Fetch latest ledger from GitHub repo"):
             pull_gh_clicked = True
     with b3:
-        sync_gh_toggle = st.toggle("GH Sync", value=bool(gh_token_present), help="Push ledger updates to GitHub")
+        sync_gh_toggle = st.toggle(
+            "GH Sync",
+            value=bool(st.session_state.get("auto_sync_github_ledger", bool(gh_token_present))),
+            help="Push ledger updates to GitHub",
+        )
+        st.session_state["auto_sync_github_ledger"] = sync_gh_toggle
     status_badge = "🟢 Market Open" if market_open else "🟡 Market Closed"
     gh_badge = "☁️ GH Token Ready" if gh_token_present else "💾 Local/Session Only"
     st.caption(f"{status_badge} • {gh_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
@@ -396,10 +417,10 @@ with h2:
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 1. DAILY RISK GUARDRAIL SETTINGS
+# 1. DAILY RISK GUARDRAIL & AUTO-RECORD SETTINGS
 # ---------------------------------------------------------
-st.markdown("### 🚨 Daily Risk Guardrail Configuration")
-g1, g2, g3, g4 = st.columns([1.4, 1.4, 1.4, 1.4])
+st.markdown("### 🚨 Daily Risk Guardrail & All-Pages Auto-Record Configuration")
+g1, g2, g3, g4 = st.columns([1.3, 1.2, 1.3, 1.5])
 
 with g1:
     daily_max_loss_rs = st.number_input(
@@ -430,10 +451,21 @@ with g3:
     default_qty = default_lots * LOT_SIZE
 
 with g4:
+    auto_all_pages = st.checkbox(
+        "Auto-Record From All Pages",
+        value=bool(st.session_state.get("auto_record_all_pages", True)),
+    )
+    st.session_state["auto_record_all_pages"] = auto_all_pages
+
+    auto_promote = st.checkbox(
+        "Auto-Promote Setups to Ledger",
+        value=bool(st.session_state.get("auto_promote_to_ledger", True)),
+    )
+    st.session_state["auto_promote_to_ledger"] = auto_promote
+
     override_guardrail = st.checkbox(
         "Override Guardrail Lockout",
         value=False,
-        help="Enable only if you intentionally want to log/add trades after hitting daily loss or trade limits.",
     )
 
 trades = _load_initial_trades(pull_remote=pull_gh_clicked)
@@ -441,7 +473,6 @@ tracker_df = _load_tracker_df()
 live_picks = _flatten_live_scanner_picks()
 history_df = _build_ledger_history_df(trades)
 
-# Calculate today's IST metrics
 today_trades = [
     t for t in trades
     if str(_parse_trade_ist_dt(t).strftime("%Y-%m-%d") if pd.notna(_parse_trade_ist_dt(t)) else t.get("recorded_at_ist", "")).startswith(today_ist_str)
@@ -479,7 +510,7 @@ else:
     )
 
 # ---------------------------------------------------------
-# 2. OVERALL WIN/LOSS & PnL ANALYTICS
+# 2. WIN/LOSS, PROJECTED ACCURACY & PnL ANALYTICS
 # ---------------------------------------------------------
 closed_trades = [
     t for t in trades
@@ -490,6 +521,7 @@ wins = [p for p in pnls if p > 0]
 losses = [p for p in pnls if p < 0]
 
 total_closed_pnl = round(sum(pnls), 2)
+total_proj_t1_pnl = round(sum(_compute_projected_pnl_rs(t) for t in trades if str(t.get("status", "")).upper() != "SKIPPED"), 2)
 win_rate_pct = round((len(wins) / len(closed_trades)) * 100.0, 1) if closed_trades else 0.0
 avg_win = round(sum(wins) / len(wins), 2) if wins else 0.0
 avg_loss = round(sum(losses) / len(losses), 2) if losses else 0.0
@@ -499,7 +531,7 @@ profit_factor = round(gross_profit / gross_loss, 2) if gross_loss > 0 else (floa
 expectancy_rs = round(total_closed_pnl / len(closed_trades), 2) if closed_trades else 0.0
 
 k1, k2, k3, k4, k5, k6 = st.columns(6)
-k1.metric("Closed PnL (All)", f"₹{total_closed_pnl:+,.0f}", f"Today: ₹{today_realized_pnl:+,.0f}")
+k1.metric("Closed PnL (All)", f"₹{total_closed_pnl:+,.0f}", f"Proj T1: ₹{total_proj_t1_pnl:+,.0f}")
 k2.metric("Win Rate", f"{win_rate_pct:.1f}%", f"{len(wins)}W / {len(losses)}L ({len(closed_trades)} closed)")
 k3.metric("Avg Win / Avg Loss", f"₹{avg_win:+,.0f}", f"Avg Loss: ₹{avg_loss:+,.0f}")
 k4.metric("Profit Factor", f"{profit_factor:.2f}" if profit_factor != float("inf") else "∞", f"Expectancy: ₹{expectancy_rs:+,.0f}/tr")
@@ -516,7 +548,7 @@ col_left, col_right = st.columns([1.25, 1.25])
 with col_left:
     st.markdown("### ⚡ Active `live_scanner_picks`")
     if not live_picks:
-        st.info("No active CE/PE picks in `live_scanner_picks` right now. Open `Index Options Alpha Sniper` or `Index` to populate picks.")
+        st.info("No active picks in `live_scanner_picks` yet. Open any scanner page (`Index Options Alpha Sniper`, `Index`, `Intraday app`, `CNBC Top20 Momentum Scanner`, etc.) to populate picks.")
     else:
         picks_df = pd.DataFrame(live_picks)[
             ["scanner", "symbol", "side", "qty", "entry", "sl", "t1", "t2", "notes"]
@@ -563,7 +595,7 @@ with col_left:
 with col_right:
     st.markdown("### 📡 Recent `market_tracker_log.csv` Snapshots")
     if tracker_df.empty:
-        st.info("No 5-minute tracker rows found yet in `data/market_tracker_log.csv` or session state.")
+        st.info("No tracker rows found yet in `data/market_tracker_log.csv` or session state.")
     else:
         recent_t = tracker_df.sort_values("recorded_at_ist", ascending=False).head(15)
         st.dataframe(
@@ -572,7 +604,7 @@ with col_right:
             hide_index=True,
         )
 
-        valid_rows = recent_t[recent_t["opt_type"].isin(["CE", "PE"]) & (recent_t["entry"].fillna(0) > 0)]
+        valid_rows = recent_t[recent_t["entry"].fillna(0) > 0]
         if not valid_rows.empty:
             top_row = valid_rows.iloc[0]
             existing_ids = {t.get("trade_id") for t in trades}
@@ -651,11 +683,12 @@ with st.expander("➕ Log Custom Trade Manually", expanded=False):
         st.rerun()
 
 if not trades:
-    st.info("No trades in `profit_analyser_trades` yet. Add a pick from `live_scanner_picks`, import a tracker snapshot, or log a manual trade above.")
+    st.info("No trades in `profit_analyser_trades` yet. Visit scanner pages with **Auto-Promote Setups to Ledger** enabled, add a pick, or log a manual trade above.")
 else:
     ledger_rows = []
     for idx, t in enumerate(trades):
         pnl_rs = _compute_trade_pnl_rs(t)
+        proj_rs = _compute_projected_pnl_rs(t)
         sl_risk_rs = _compute_open_sl_risk_rs(t)
         ledger_rows.append({
             "#": idx,
@@ -670,13 +703,13 @@ else:
             "Status": t.get("status", "OPEN"),
             "Exit Px": t.get("exit_price"),
             "PnL (₹)": pnl_rs,
+            "Proj T1 (₹)": proj_rs,
             "Open SL Risk (₹)": sl_risk_rs,
         })
 
     ledger_df = pd.DataFrame(ledger_rows)
     st.dataframe(ledger_df, use_container_width=True, hide_index=True)
 
-    # Outcome updater for any trade row
     u1, u2, u3, u4 = st.columns([2, 1.4, 1.2, 1.2])
     with u1:
         row_choices = {
@@ -691,11 +724,11 @@ else:
     with u2:
         new_status = st.selectbox(
             "Outcome Status",
-            ["OPEN", "T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED"],
-            index=["OPEN", "T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED"].index(
+            ["OPEN", "AUTO_TRACKED", "T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED"],
+            index=["OPEN", "AUTO_TRACKED", "T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED"].index(
                 str(trades[sel_idx].get("status", "OPEN")).upper()
                 if str(trades[sel_idx].get("status", "OPEN")).upper()
-                in ("OPEN", "T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED")
+                in ("OPEN", "AUTO_TRACKED", "T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED")
                 else "OPEN"
             ),
         )
@@ -719,7 +752,6 @@ else:
             )
             st.rerun()
 
-    # Cumulative PnL curve for closed trades
     if closed_trades:
         cum_pnl = pd.Series([_compute_trade_pnl_rs(t) for t in closed_trades]).cumsum()
         fig_pnl = go.Figure()
@@ -816,7 +848,7 @@ with tab_ledger_hist:
 
         display_cols = [
             "Time (IST)", "Date", "Week", "Month", "Page", "Symbol",
-            "Side", "Qty", "Entry", "SL", "T1", "T2", "Status", "Exit Px", "PnL (₹)", "Notes"
+            "Side", "Qty", "Entry", "SL", "T1", "T2", "Status", "Exit Px", "PnL (₹)", "Proj T1 PnL (₹)", "Notes"
         ]
         st.dataframe(filtered_hist[display_cols], use_container_width=True, hide_index=True)
 
@@ -895,5 +927,4 @@ with tab_tracker_hist:
             hide_index=True,
         )
 
-from utils.auto_end_recorder import end_of_page_auto_record
 end_of_page_auto_record("App_And_Profit_Analyser")
