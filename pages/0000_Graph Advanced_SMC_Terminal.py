@@ -1214,16 +1214,11 @@ else:
             )
 from utils.auto_end_recorder import publish_page_picks
 
-# Pass your page's DataFrame or list of stock/setup dicts if available, or None
-_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
-publish_page_picks("0000_Graph_Advanced_SMC_Terminal", _page_data)
-from utils.auto_end_recorder import publish_page_picks
-
-_home_data = (
-    locals().get("recent_picks_df")
+_smc_data = (
+    locals().get("smc_df")
+    or locals().get("setups_df")
     or locals().get("picks_df")
-    or locals().get("master_picks")
     or locals().get("df")
-    or st.session_state.get("recent_logged_picks")
+    or st.session_state.get("smc_setups")
 )
-publish_page_picks("Home_Terminal", _home_data)
+publish_page_picks("0000_Graph_Advanced_SMC_Terminal", _smc_data)
