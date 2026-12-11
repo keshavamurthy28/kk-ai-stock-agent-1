@@ -247,3 +247,8 @@ st.markdown("---")
 render_fii_anchor_chart(
     chosen_row["Symbol"], chosen_row["Price"], chosen_row["Deal_Type"]
 )
+from utils.auto_end_recorder import publish_page_picks
+
+# Pass your page's DataFrame or list of stock/setup dicts if available, or None
+_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
+publish_page_picks("13_FII_Stock_Tracker", _page_data)
