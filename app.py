@@ -281,3 +281,13 @@ else:
         use_container_width=True,
         hide_index=True,
     )
+from utils.auto_end_recorder import publish_page_picks
+
+_home_data = (
+    locals().get("recent_picks_df")
+    or locals().get("picks_df")
+    or locals().get("master_picks")
+    or locals().get("df")
+    or st.session_state.get("recent_logged_picks")
+)
+publish_page_picks("Home_Terminal", _home_data)
