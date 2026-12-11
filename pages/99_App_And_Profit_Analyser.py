@@ -51,6 +51,72 @@ def _is_market_open_ist(dt_ist: datetime) -> bool:
     return dt_ist.weekday() < 5 and dt_time(9, 15) <= dt_ist.time() <= dt_time(15, 30)
 
 
+def _gh_config() -> tuple[str | None, str, str, str]:
+    try:
+        token = st.secrets.get("GITHUB_TOKEN")
+        repo = st.secrets.get("GITHUB_REPO", "keshavamurthy28/kk-ai-stock-agent-1")
+        branch = st.secrets.get("GITHUB_BRANCH", "main")
+        gh_path = st.secrets.get("GITHUB_LEDGER_PATH", "data/profit_analyser_ledger.json")
+        return (str(token) if token else None, str(repo), str(branch), str(gh_path))
+    except Exception:
+        return (None, "keshavamurthy28/kk-ai-stock-agent-1", "main", "data/profit_analyser_ledger.json")
+
+
+def _fetch_ledger_from_github() -> list[dict[str, Any]] | None:
+    token, repo, branch, gh_path = _gh_config()
+    if not token:
+        return None
+    url = f"https://api.github.com/repos/{repo}/contents/{gh_path}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+    }
+    try:
+        res = requests.get(url, headers=headers, params={"ref": branch}, timeout=10)
+        if res.status_code != 200:
+            return None
+        content_b64 = res.json().get("content", "")
+        if not content_b64:
+            return None
+        decoded = base64.b64decode(content_b64).decode("utf-8")
+        parsed = json.loads(decoded)
+        return parsed if isinstance(parsed, list) else None
+    except Exception:
+        return None
+
+
+def _sync_ledger_to_github(trades: list[dict[str, Any]], commit_msg: str) -> bool:
+    """Pushes ledger JSON to GitHub when GITHUB_TOKEN is configured in st.secrets."""
+    token, repo, branch, gh_path = _gh_config()
+    if not token:
+        return False
+
+    url = f"https://api.github.com/repos/{repo}/contents/{gh_path}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+    }
+    sha = None
+    try:
+        get_res = requests.get(url, headers=headers, params={"ref": branch}, timeout=10)
+        if get_res.status_code == 200:
+            sha = get_res.json().get("sha")
+
+        encoded = base64.b64encode(json.dumps(trades, indent=2).encode("utf-8")).decode("utf-8")
+        payload: dict[str, Any] = {
+            "message": commit_msg,
+            "content": encoded,
+            "branch": branch,
+        }
+        if sha:
+            payload["sha"] = sha
+
+        put_res = requests.put(url, headers=headers, json=payload, timeout=15)
+        return put_res.status_code in (200, 201)
+    except Exception:
+        return False
+
+
 def _load_tracker_df() -> pd.DataFrame:
     if "market_tracker_df" in st.session_state and isinstance(st.session_state["market_tracker_df"], pd.DataFrame):
         df = st.session_state["market_tracker_df"].copy()
@@ -68,66 +134,83 @@ def _load_tracker_df() -> pd.DataFrame:
     return df[TRACKER_COLUMNS]
 
 
-def _load_initial_trades() -> list[dict[str, Any]]:
-    if "profit_analyser_trades" in st.session_state and isinstance(st.session_state["profit_analyser_trades"], list):
-        return list(st.session_state["profit_analyser_trades"])
+def _merge_trades_by_id(primary: list[dict[str, Any]], secondary: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merges two trade lists without losing historical rows, preferring primary on duplicate trade_id."""
+    merged: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
 
+    for idx, t in enumerate(secondary):
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get("trade_id") or f"ROW_{idx}_{t.get('recorded_at_ist', '')}_{t.get('symbol', '')}")
+        if tid not in merged:
+            order.append(tid)
+        merged[tid] = dict(t)
+
+    for idx, t in enumerate(primary):
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get("trade_id") or f"ROW_{idx}_{t.get('recorded_at_ist', '')}_{t.get('symbol', '')}")
+        if tid not in merged:
+            order.append(tid)
+        merged[tid] = dict(t)
+
+    return [merged[k] for k in order]
+
+
+def _load_initial_trades(pull_remote: bool = False) -> list[dict[str, Any]]:
+    session_trades = (
+        st.session_state["profit_analyser_trades"]
+        if "profit_analyser_trades" in st.session_state and isinstance(st.session_state["profit_analyser_trades"], list)
+        else []
+    )
+    disk_trades: list[dict[str, Any]] = []
     if LEDGER_JSON_PATH.exists():
         try:
             raw = json.loads(LEDGER_JSON_PATH.read_text(encoding="utf-8"))
             if isinstance(raw, list):
-                st.session_state["profit_analyser_trades"] = raw
-                return list(raw)
+                disk_trades = raw
         except Exception:
             pass
 
-    st.session_state["profit_analyser_trades"] = []
-    return []
+    combined = _merge_trades_by_id(session_trades, disk_trades)
+
+    # Pull from GitHub if requested or if local/session ledger is empty and token is available
+    if pull_remote or not combined:
+        gh_trades = _fetch_ledger_from_github()
+        if isinstance(gh_trades, list) and gh_trades:
+            combined = _merge_trades_by_id(combined, gh_trades)
+
+    st.session_state["profit_analyser_trades"] = combined
+    return list(combined)
 
 
-def _save_trades_ledger(trades: list[dict[str, Any]]) -> None:
+def _save_trades_ledger(
+    trades: list[dict[str, Any]],
+    sync_github: bool = False,
+    commit_msg: str = "Update profit analyser ledger",
+) -> bool:
     st.session_state["profit_analyser_trades"] = trades
     try:
         LEDGER_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
         LEDGER_JSON_PATH.write_text(json.dumps(trades, indent=2), encoding="utf-8")
     except Exception:
         pass
+    if sync_github:
+        return _sync_ledger_to_github(trades, commit_msg)
+    return False
 
 
-def _sync_ledger_to_github(trades: list[dict[str, Any]], commit_msg: str) -> bool:
-    """Optional GitHub sync when GITHUB_TOKEN is configured in st.secrets."""
-    try:
-        token = st.secrets.get("GITHUB_TOKEN")
-        repo = st.secrets.get("GITHUB_REPO", "keshavamurthy28/kk-ai-stock-agent-1")
-        branch = st.secrets.get("GITHUB_BRANCH", "main")
-        gh_path = st.secrets.get("GITHUB_LEDGER_PATH", "data/profit_analyser_ledger.json")
-    except Exception:
-        return False
-
-    if not token:
-        return False
-
-    url = f"https://api.github.com/repos/{repo}/contents/{gh_path}"
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
-    }
-    sha = None
-    get_res = requests.get(url, headers=headers, params={"ref": branch}, timeout=10)
-    if get_res.status_code == 200:
-        sha = get_res.json().get("sha")
-
-    encoded = base64.b64encode(json.dumps(trades, indent=2).encode("utf-8")).decode("utf-8")
-    payload: dict[str, Any] = {
-        "message": commit_msg,
-        "content": encoded,
-        "branch": branch,
-    }
-    if sha:
-        payload["sha"] = sha
-
-    put_res = requests.put(url, headers=headers, json=payload, timeout=15)
-    return put_res.status_code in (200, 201)
+def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
+    for field in ("recorded_at_ist", "bucket_ist", "date", "timestamp"):
+        val = trade.get(field)
+        if val is not None and str(val).strip() != "":
+            ts = pd.to_datetime(str(val).strip(), errors="coerce")
+            if pd.notna(ts):
+                if ts.tzinfo is None:
+                    return ts.tz_localize(IST_ZONE)
+                return ts.tz_convert(IST_ZONE)
+    return pd.NaT
 
 
 def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
@@ -144,7 +227,9 @@ def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
         return 0.0
     if exit_px is not None and str(exit_px).strip() != "":
         try:
-            return round((float(exit_px) - entry) * qty, 2)
+            exit_num = float(exit_px)
+            if exit_num > 0:
+                return round((exit_num - entry) * qty, 2)
         except ValueError:
             pass
     if status == "SL_HIT":
@@ -196,33 +281,117 @@ def _flatten_live_scanner_picks() -> list[dict[str, Any]]:
     return flattened
 
 
+def _build_ledger_history_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
+    if not trades:
+        return pd.DataFrame()
+    rows: list[dict[str, Any]] = []
+    for idx, t in enumerate(trades):
+        dt_ist = _parse_trade_ist_dt(t)
+        pnl_rs = _compute_trade_pnl_rs(t)
+        sl_risk_rs = _compute_open_sl_risk_rs(t)
+        status_u = str(t.get("status", "OPEN")).upper()
+        is_closed = status_u in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT")
+
+        if pd.notna(dt_ist):
+            iso_cal = dt_ist.isocalendar()
+            date_str = dt_ist.strftime("%Y-%m-%d")
+            week_str = f"{iso_cal.year}-W{int(iso_cal.week):02d}"
+            month_str = dt_ist.strftime("%Y-%m")
+            year_str = dt_ist.strftime("%Y")
+            ts_str = dt_ist.strftime("%Y-%m-%d %H:%M:%S")
+        else:
+            date_str = "Unknown"
+            week_str = "Unknown"
+            month_str = "Unknown"
+            year_str = "Unknown"
+            ts_str = str(t.get("recorded_at_ist", ""))
+
+        rows.append({
+            "#": idx,
+            "trade_id": str(t.get("trade_id", "")),
+            "Time (IST)": ts_str,
+            "Date": date_str,
+            "Week": week_str,
+            "Month": month_str,
+            "Year": year_str,
+            "Page": str(t.get("source_page") or t.get("page") or "Unknown"),
+            "Symbol": str(t.get("symbol", "")),
+            "Side": str(t.get("side", "BUY")),
+            "Qty": int(t.get("qty", LOT_SIZE) or LOT_SIZE),
+            "Entry": float(t.get("entry", 0.0) or 0.0),
+            "SL": float(t.get("sl", 0.0) or 0.0),
+            "T1": float(t.get("t1", 0.0) or 0.0),
+            "T2": float(t.get("t2", 0.0) or 0.0),
+            "Status": status_u,
+            "Is_Closed": is_closed,
+            "Is_Win": is_closed and pnl_rs > 0,
+            "Is_Loss": is_closed and pnl_rs < 0,
+            "Exit Px": t.get("exit_price"),
+            "PnL (₹)": pnl_rs,
+            "Open SL Risk (₹)": sl_risk_rs,
+            "Notes": str(t.get("notes", "")),
+        })
+    return pd.DataFrame(rows)
+
+
+def _summarize_period(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
+    if df.empty or group_col not in df.columns:
+        return pd.DataFrame()
+    records: list[dict[str, Any]] = []
+    for key, grp in df.groupby(group_col, dropna=False):
+        closed_grp = grp[grp["Is_Closed"]]
+        realized = round(float(closed_grp["PnL (₹)"].sum()), 2) if not closed_grp.empty else 0.0
+        wins_cnt = int(closed_grp["Is_Win"].sum()) if not closed_grp.empty else 0
+        losses_cnt = int(closed_grp["Is_Loss"].sum()) if not closed_grp.empty else 0
+        closed_cnt = len(closed_grp)
+        win_rate = round((wins_cnt / closed_cnt) * 100.0, 1) if closed_cnt > 0 else 0.0
+        open_risk = round(float(grp["Open SL Risk (₹)"].sum()), 2)
+        records.append({
+            group_col: str(key),
+            "Total Trades": int(len(grp)),
+            "Closed": closed_cnt,
+            "W / L": f"{wins_cnt}W / {losses_cnt}L",
+            "Win Rate %": win_rate,
+            "Closed PnL (₹)": realized,
+            "Open SL Risk (₹)": open_risk,
+        })
+    out = pd.DataFrame(records)
+    return out.sort_values(group_col, ascending=False).reset_index(drop=True)
+
+
 # ---------------------------------------------------------
 # HEADER & TOP BAR
 # ---------------------------------------------------------
 now_ist = _now_ist()
 today_ist_str = now_ist.strftime("%Y-%m-%d")
 market_open = _is_market_open_ist(now_ist)
+gh_token_present, gh_repo, gh_branch, gh_ledger_path = _gh_config()
 
-h1, h2 = st.columns([3, 1.2])
+h1, h2 = st.columns([3, 1.35])
 with h1:
     st.title("🛡️ App, Risk Guardrail & Profit Analyser")
     st.markdown(
         "Centralized control tower connected to **`market_tracker_log.csv`**, **`live_scanner_picks`**, "
-        "and **`profit_analyser_trades`**—enforcing your **daily max-loss cap**, tracking **win/loss outcomes**, "
-        "and evaluating **Greeks & PnL expectancy**."
+        "and **`profit_analyser_trades`**—enforcing your **daily max-loss cap**, tracking **win/loss outcomes** "
+        "across **dates, weeks, months, years & all pages**, and evaluating **PnL expectancy**."
     )
 
 with h2:
     st.markdown("<br>", unsafe_allow_html=True)
-    b1, b2 = st.columns([1.2, 1])
+    b1, b2, b3 = st.columns([1.15, 1.15, 1.0])
+    pull_gh_clicked = False
     with b1:
         if st.button("🔄 Sync Feeds", type="primary", use_container_width=True):
             st.cache_data.clear()
             st.rerun()
     with b2:
-        sync_gh_toggle = st.toggle("GitHub Sync", value=False)
+        if st.button("☁️ Pull GH", use_container_width=True, help="Fetch latest ledger from GitHub repo"):
+            pull_gh_clicked = True
+    with b3:
+        sync_gh_toggle = st.toggle("GH Sync", value=bool(gh_token_present), help="Push ledger updates to GitHub")
     status_badge = "🟢 Market Open" if market_open else "🟡 Market Closed"
-    st.caption(f"{status_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
+    gh_badge = "☁️ GH Token Ready" if gh_token_present else "💾 Local/Session Only"
+    st.caption(f"{status_badge} • {gh_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
 
 st.markdown("---")
 
@@ -267,14 +436,15 @@ with g4:
         help="Enable only if you intentionally want to log/add trades after hitting daily loss or trade limits.",
     )
 
-trades = _load_initial_trades()
+trades = _load_initial_trades(pull_remote=pull_gh_clicked)
 tracker_df = _load_tracker_df()
 live_picks = _flatten_live_scanner_picks()
+history_df = _build_ledger_history_df(trades)
 
 # Calculate today's IST metrics
 today_trades = [
     t for t in trades
-    if str(t.get("recorded_at_ist", "")).startswith(today_ist_str)
+    if str(_parse_trade_ist_dt(t).strftime("%Y-%m-%d") if pd.notna(_parse_trade_ist_dt(t)) else t.get("recorded_at_ist", "")).startswith(today_ist_str)
     and str(t.get("status", "OPEN")).upper() != "SKIPPED"
 ]
 today_realized_pnl = round(sum(_compute_trade_pnl_rs(t) for t in today_trades), 2)
@@ -386,9 +556,7 @@ with col_left:
                 "notes": chosen_pick["notes"],
             }
             trades.append(new_trade)
-            _save_trades_ledger(trades)
-            if sync_gh_toggle:
-                _sync_ledger_to_github(trades, f"Add trade {chosen_pick['symbol']}")
+            _save_trades_ledger(trades, sync_github=sync_gh_toggle, commit_msg=f"Add trade {chosen_pick['symbol']}")
             st.success(f"Added `{chosen_pick['symbol']}` to Profit Analyser ledger.")
             st.rerun()
 
@@ -404,15 +572,14 @@ with col_right:
             hide_index=True,
         )
 
-        # Import latest valid tracker row if not already in trades
         valid_rows = recent_t[recent_t["opt_type"].isin(["CE", "PE"]) & (recent_t["entry"].fillna(0) > 0)]
         if not valid_rows.empty:
             top_row = valid_rows.iloc[0]
-            existing_buckets = {t.get("trade_id") for t in trades}
+            existing_ids = {t.get("trade_id") for t in trades}
             import_id = f"TRK_{top_row['page']}_{top_row['bucket_ist']}_{top_row['symbol']}"
             if st.button(
                 f"📥 Import Latest Snapshot ({top_row['symbol']} @ {top_row['bucket_ist']})",
-                disabled=guardrail_blocked or (import_id in existing_buckets),
+                disabled=guardrail_blocked or (import_id in existing_ids),
                 use_container_width=True,
             ):
                 imported = {
@@ -432,9 +599,7 @@ with col_right:
                     "notes": f"Imported from tracker ({top_row['verdict']})",
                 }
                 trades.append(imported)
-                _save_trades_ledger(trades)
-                if sync_gh_toggle:
-                    _sync_ledger_to_github(trades, f"Import tracker row {top_row['symbol']}")
+                _save_trades_ledger(trades, sync_github=sync_gh_toggle, commit_msg=f"Import tracker row {top_row['symbol']}")
                 st.success(f"Imported `{top_row['symbol']}` into trade ledger.")
                 st.rerun()
 
@@ -482,9 +647,7 @@ with st.expander("➕ Log Custom Trade Manually", expanded=False):
             "exit_price": None,
             "notes": "Manual entry",
         })
-        _save_trades_ledger(trades)
-        if sync_gh_toggle:
-            _sync_ledger_to_github(trades, f"Manual trade {m_sym}")
+        _save_trades_ledger(trades, sync_github=sync_gh_toggle, commit_msg=f"Manual trade {m_sym}")
         st.rerun()
 
 if not trades:
@@ -549,9 +712,11 @@ else:
         if st.button("💾 Update Trade", use_container_width=True):
             trades[sel_idx]["status"] = new_status
             trades[sel_idx]["exit_price"] = custom_exit_val if custom_exit_val > 0 else None
-            _save_trades_ledger(trades)
-            if sync_gh_toggle:
-                _sync_ledger_to_github(trades, f"Update trade #{sel_idx} -> {new_status}")
+            _save_trades_ledger(
+                trades,
+                sync_github=sync_gh_toggle,
+                commit_msg=f"Update trade #{sel_idx} -> {new_status}",
+            )
             st.rerun()
 
     # Cumulative PnL curve for closed trades
@@ -576,5 +741,159 @@ else:
             yaxis_title="Cumulative PnL (₹)",
         )
         st.plotly_chart(fig_pnl, use_container_width=True)
+
+st.markdown("---")
+
+# ---------------------------------------------------------
+# 5. HISTORICAL LEDGER EXPLORER (DATES, WEEKS, MONTHS, YEARS & ALL PAGES)
+# ---------------------------------------------------------
+st.markdown("### 📚 Historical Ledger & All-Pages Archive")
+
+tab_ledger_hist, tab_rollups, tab_tracker_hist = st.tabs([
+    "🗓️ Filtered Trade Ledger",
+    "📊 Date / Week / Month / Year & Page Rollups",
+    "📡 Full Tracker Log History",
+])
+
+with tab_ledger_hist:
+    if history_df.empty:
+        st.info("No historical trades recorded yet.")
+    else:
+        f1, f2, f3, f4, f5 = st.columns([1.2, 1.2, 1.2, 1.6, 1.4])
+        years_opts = ["All"] + sorted([y for y in history_df["Year"].unique() if y != "Unknown"], reverse=True)
+        months_opts = ["All"] + sorted([m for m in history_df["Month"].unique() if m != "Unknown"], reverse=True)
+        weeks_opts = ["All"] + sorted([w for w in history_df["Week"].unique() if w != "Unknown"], reverse=True)
+        pages_opts = ["All"] + sorted(history_df["Page"].unique())
+        status_opts = ["All"] + sorted(history_df["Status"].unique())
+
+        with f1:
+            sel_year = st.selectbox("Year", years_opts, key="hist_yr")
+        with f2:
+            sel_month = st.selectbox("Month", months_opts, key="hist_mo")
+        with f3:
+            sel_week = st.selectbox("Week", weeks_opts, key="hist_wk")
+        with f4:
+            sel_page = st.selectbox("Page / Source", pages_opts, key="hist_pg")
+        with f5:
+            sel_status = st.selectbox("Status", status_opts, key="hist_st")
+
+        filtered_hist = history_df.copy()
+        if sel_year != "All":
+            filtered_hist = filtered_hist[filtered_hist["Year"] == sel_year]
+        if sel_month != "All":
+            filtered_hist = filtered_hist[filtered_hist["Month"] == sel_month]
+        if sel_week != "All":
+            filtered_hist = filtered_hist[filtered_hist["Week"] == sel_week]
+        if sel_page != "All":
+            filtered_hist = filtered_hist[filtered_hist["Page"] == sel_page]
+        if sel_status != "All":
+            filtered_hist = filtered_hist[filtered_hist["Status"] == sel_status]
+
+        valid_dates = pd.to_datetime(filtered_hist["Date"], errors="coerce").dropna()
+        if not valid_dates.empty:
+            min_d = valid_dates.min().date()
+            max_d = valid_dates.max().date()
+            date_range = st.date_input(
+                "Date Range (IST)",
+                value=(min_d, max_d),
+                min_value=min_d,
+                max_value=max_d,
+                key="hist_dr",
+            )
+            if isinstance(date_range, tuple) and len(date_range) == 2:
+                start_d, end_d = date_range
+                d_series = pd.to_datetime(filtered_hist["Date"], errors="coerce").dt.date
+                filtered_hist = filtered_hist[(d_series >= start_d) & (d_series <= end_d)]
+
+        f_closed = filtered_hist[filtered_hist["Is_Closed"]]
+        f_pnl = round(float(f_closed["PnL (₹)"].sum()), 2) if not f_closed.empty else 0.0
+        f_wins = int(f_closed["Is_Win"].sum()) if not f_closed.empty else 0
+        f_losses = int(f_closed["Is_Loss"].sum()) if not f_closed.empty else 0
+        st.caption(
+            f"Showing **{len(filtered_hist)}** trades • Closed: **{len(f_closed)}** ({f_wins}W / {f_losses}L) • "
+            f"Filtered Closed PnL: **₹{f_pnl:+,.2f}**"
+        )
+
+        display_cols = [
+            "Time (IST)", "Date", "Week", "Month", "Page", "Symbol",
+            "Side", "Qty", "Entry", "SL", "T1", "T2", "Status", "Exit Px", "PnL (₹)", "Notes"
+        ]
+        st.dataframe(filtered_hist[display_cols], use_container_width=True, hide_index=True)
+
+        d_col1, d_col2 = st.columns(2)
+        with d_col1:
+            st.download_button(
+                "⬇️ Download Filtered Ledger (CSV)",
+                data=filtered_hist[display_cols].to_csv(index=False).encode("utf-8"),
+                file_name=f"profit_analyser_filtered_{today_ist_str}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with d_col2:
+            st.download_button(
+                "⬇️ Download Full Ledger Backup (JSON)",
+                data=json.dumps(trades, indent=2).encode("utf-8"),
+                file_name=f"profit_analyser_ledger_backup_{today_ist_str}.json",
+                mime="application/json",
+                use_container_width=True,
+            )
+
+with tab_rollups:
+    if history_df.empty:
+        st.info("No trade history available for period rollups yet.")
+    else:
+        r1, r2 = st.columns(2)
+        with r1:
+            st.markdown("#### 📅 Daily Performance")
+            st.dataframe(_summarize_period(history_df, "Date"), use_container_width=True, hide_index=True)
+
+            st.markdown("#### 🗓️ Monthly Performance")
+            st.dataframe(_summarize_period(history_df, "Month"), use_container_width=True, hide_index=True)
+
+        with r2:
+            st.markdown("#### 📆 Weekly Performance")
+            st.dataframe(_summarize_period(history_df, "Week"), use_container_width=True, hide_index=True)
+
+            st.markdown("#### 🧭 By Page / Scanner Source")
+            st.dataframe(_summarize_period(history_df, "Page"), use_container_width=True, hide_index=True)
+
+        st.markdown("#### 🏛️ Yearly Performance")
+        st.dataframe(_summarize_period(history_df, "Year"), use_container_width=True, hide_index=True)
+
+with tab_tracker_hist:
+    if tracker_df.empty:
+        st.info("No rows in `data/market_tracker_log.csv` or `market_tracker_df`.")
+    else:
+        t_df = tracker_df.copy()
+        t_dt = pd.to_datetime(t_df["recorded_at_ist"], errors="coerce")
+        t_df["Date"] = t_dt.dt.strftime("%Y-%m-%d").fillna("Unknown")
+        t_df["Month"] = t_dt.dt.strftime("%Y-%m").fillna("Unknown")
+
+        tf1, tf2, tf3 = st.columns(3)
+        with tf1:
+            t_pages = ["All"] + sorted(t_df["page"].dropna().astype(str).unique())
+            sel_t_page = st.selectbox("Tracker Page", t_pages, key="trk_pg")
+        with tf2:
+            t_dates = ["All"] + sorted(t_df["Date"].unique(), reverse=True)
+            sel_t_date = st.selectbox("Tracker Date", t_dates, key="trk_dt")
+        with tf3:
+            t_sym_query = st.text_input("Filter Symbol", value="", placeholder="e.g., NIFTY", key="trk_sym")
+
+        if sel_t_page != "All":
+            t_df = t_df[t_df["page"].astype(str) == sel_t_page]
+        if sel_t_date != "All":
+            t_df = t_df[t_df["Date"] == sel_t_date]
+        if t_sym_query.strip():
+            t_df = t_df[t_df["symbol"].astype(str).str.contains(t_sym_query.strip(), case=False, na=False)]
+
+        st.caption(f"Total matching tracker snapshots: **{len(t_df)}** (out of {len(tracker_df)} total rows)")
+        st.dataframe(
+            t_df.sort_values("recorded_at_ist", ascending=False)[
+                ["recorded_at_ist", "bucket_ist", "page", "category", "symbol", "ltp", "pcr", "max_pain", "entry", "sl", "t1", "t2", "verdict", "trigger_status"]
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+
 from utils.auto_end_recorder import end_of_page_auto_record
 end_of_page_auto_record("App_And_Profit_Analyser")
