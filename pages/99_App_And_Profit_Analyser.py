@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import requests
 import streamlit as st
 
-from utils.auto_end_recorder import end_of_page_auto_record
+from utils.auto_end_recorder import end_of_page_auto_record, evaluate_target_progress
 
 st.set_page_config(
     page_title="App, Risk Guardrail & Profit Analyser",
@@ -335,6 +335,7 @@ def _build_ledger_history_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             "SL": float(t.get("sl", 0.0) or 0.0),
             "T1": float(t.get("t1", 0.0) or 0.0),
             "T2": float(t.get("t2", 0.0) or 0.0),
+            "Target State": str(t.get("target_status") or ("T1_TARGET_HIT" if t.get("t1_hit") else "PENDING_TARGET")),
             "Status": status_u,
             "Is_Closed": is_closed,
             "Is_Win": is_closed and pnl_rs > 0,
@@ -360,10 +361,13 @@ def _summarize_period(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
         losses_cnt = int(closed_grp["Is_Loss"].sum()) if not closed_grp.empty else 0
         closed_cnt = len(closed_grp)
         win_rate = round((wins_cnt / closed_cnt) * 100.0, 1) if closed_cnt > 0 else 0.0
+        t1_hit_cnt = int(grp["Target State"].astype(str).str.contains("T1_TARGET_HIT|T2_TARGET_HIT", regex=True).sum())
+        t1_hit_rate = round((t1_hit_cnt / len(grp)) * 100.0, 1) if len(grp) > 0 else 0.0
         open_risk = round(float(grp["Open SL Risk (₹)"].sum()), 2)
         records.append({
             group_col: str(key),
             "Total Setups": int(len(grp)),
+            "T1/T2 Hit %": t1_hit_rate,
             "Closed": closed_cnt,
             "W / L": f"{wins_cnt}W / {losses_cnt}L",
             "Win Rate %": win_rate,
@@ -388,8 +392,8 @@ with h1:
     st.title("🛡️ App, Risk Guardrail & Profit Analyser")
     st.markdown(
         "Centralized control tower connected to **`market_tracker_log.csv`**, **`live_scanner_picks`**, "
-        "and **`profit_analyser_trades`**—auto-recording across **all pages**, enforcing your **daily max-loss cap**, "
-        "tracking **win/loss outcomes & projections**, and rolling up across **dates, weeks, months & years**."
+        "and **`profit_analyser_trades`**—auto-recording across **all pages**, tracking **T1/T2 target hit accuracy**, "
+        "enforcing your **daily max-loss cap**, and rolling up across **dates, weeks, months & years**."
     )
 
 with h2:
@@ -538,6 +542,104 @@ k4.metric("Profit Factor", f"{profit_factor:.2f}" if profit_factor != float("inf
 k5.metric("Open SL Risk (Today)", f"₹{today_open_sl_risk:,.0f}", f"Budget Left: ₹{remaining_loss_budget:,.0f}")
 k6.metric("Live Picks / Log Rows", f"{len(live_picks)} / {len(tracker_df)}", f"{len(trades)} ledger trades")
 
+# ---------------------------------------------------------
+# 2B. TARGET ACHIEVEMENT & PROFIT IMPROVEMENT TRACKER
+# ---------------------------------------------------------
+st.markdown("### 🎯 Projected Target Hit Accuracy (T1 / T2 vs SL)")
+
+tc1, tc2, tc3 = st.columns([1.4, 1.4, 2.2])
+with tc1:
+    auto_close_targets = st.checkbox(
+        "Auto-Close Ledger on T1/T2/SL Hit",
+        value=bool(st.session_state.get("auto_close_on_target_or_sl", False)),
+        key="chk_auto_close_targets",
+    )
+    st.session_state["auto_close_on_target_or_sl"] = auto_close_targets
+with tc2:
+    if st.button("🎯 Re-Evaluate Targets Now", use_container_width=True):
+        trades, _ = evaluate_target_progress(
+            trades, tracker_df, auto_close_on_target_or_sl=auto_close_targets
+        )
+        _save_trades_ledger(trades, sync_github=sync_gh_toggle, commit_msg="Re-evaluate target hits")
+        st.rerun()
+with tc3:
+    if trades:
+        sim_choices = {
+            i: f"#{i} | {t.get('symbol')} (Ent ₹{t.get('entry')}, SL ₹{t.get('sl')}, T1 ₹{t.get('t1')}, T2 ₹{t.get('t2')})"
+            for i, t in enumerate(trades)
+        }
+        sim_idx = st.selectbox(
+            "Inspect / Check Price Against Target",
+            options=list(sim_choices.keys()),
+            format_func=lambda i: sim_choices[i],
+            key="sim_sel",
+        )
+        sim_px = st.number_input(
+            "Observed Price / LTP (₹)",
+            min_value=0.0,
+            max_value=50000.0,
+            value=float(trades[sim_idx].get("last_observed_px") or trades[sim_idx].get("entry") or 0.0),
+            step=0.25,
+            key="sim_px",
+        )
+        if st.button("Apply Observed Price & Check T1/T2/SL", use_container_width=True):
+            trades[sim_idx]["last_observed_px"] = float(sim_px)
+            trades[sim_idx]["max_seen_px"] = max(float(trades[sim_idx].get("max_seen_px") or 0.0), float(sim_px))
+            cur_min = float(trades[sim_idx].get("min_seen_px") or 0.0)
+            trades[sim_idx]["min_seen_px"] = min(cur_min, float(sim_px)) if cur_min > 0 else float(sim_px)
+            trades, _ = evaluate_target_progress(trades, tracker_df, auto_close_on_target_or_sl=auto_close_targets)
+            _save_trades_ledger(trades, sync_github=sync_gh_toggle, commit_msg=f"Check target on #{sim_idx} @ {sim_px}")
+            st.rerun()
+
+if trades:
+    eval_rows = []
+    for idx, t in enumerate(trades):
+        t1_h = bool(t.get("t1_hit", False))
+        t2_h = bool(t.get("t2_hit", False))
+        sl_h = bool(t.get("sl_hit", False))
+        eval_rows.append({
+            "#": idx,
+            "Page": str(t.get("source_page") or t.get("page") or "Unknown"),
+            "Symbol": str(t.get("symbol") or ""),
+            "Entry": float(t.get("entry") or 0.0),
+            "SL": float(t.get("sl") or 0.0),
+            "T1": float(t.get("t1") or 0.0),
+            "T2": float(t.get("t2") or 0.0),
+            "Observed Px": float(t.get("last_observed_px") or 0.0),
+            "T1 Hit": "✅ Yes" if t1_h else "⏳ No",
+            "T2 Hit": "🏆 Yes" if t2_h else "⏳ No",
+            "SL Hit": "🛑 Yes" if sl_h else "No",
+            "Target State": str(t.get("target_status") or "PENDING_TARGET"),
+        })
+    eval_df = pd.DataFrame(eval_rows)
+    total_tracked = max(len(eval_df), 1)
+    t1_hits_cnt = sum(1 for r in eval_rows if r["T1 Hit"].startswith("✅"))
+    t2_hits_cnt = sum(1 for r in eval_rows if r["T2 Hit"].startswith("🏆"))
+    sl_hits_cnt = sum(1 for r in eval_rows if r["SL Hit"].startswith("🛑"))
+
+    m_t1, m_t2, m_sl = st.columns(3)
+    m_t1.metric("T1 Target Hit Rate", f"{(t1_hits_cnt / total_tracked) * 100:.1f}%", f"{t1_hits_cnt} / {len(eval_df)} setups")
+    m_t2.metric("T2 Target Hit Rate", f"{(t2_hits_cnt / total_tracked) * 100:.1f}%", f"{t2_hits_cnt} / {len(eval_df)} setups")
+    m_sl.metric("SL Breach Rate", f"{(sl_hits_cnt / total_tracked) * 100:.1f}%", f"{sl_hits_cnt} / {len(eval_df)} setups")
+
+    st.dataframe(eval_df, use_container_width=True, hide_index=True)
+
+    page_target_summary = []
+    for pg, grp in eval_df.groupby("Page"):
+        n = len(grp)
+        w1 = sum(1 for v in grp["T1 Hit"] if str(v).startswith("✅"))
+        w2 = sum(1 for v in grp["T2 Hit"] if str(v).startswith("🏆"))
+        lsl = sum(1 for v in grp["SL Hit"] if str(v).startswith("🛑"))
+        page_target_summary.append({
+            "Page": pg,
+            "Projected Setups": n,
+            "T1 Hit %": round((w1 / n) * 100, 1) if n else 0.0,
+            "T2 Hit %": round((w2 / n) * 100, 1) if n else 0.0,
+            "SL Hit %": round((lsl / n) * 100, 1) if n else 0.0,
+        })
+    st.markdown("#### 🧭 Target Hit Rate by Page (Improvisation Scorecard)")
+    st.dataframe(pd.DataFrame(page_target_summary), use_container_width=True, hide_index=True)
+
 st.markdown("---")
 
 # ---------------------------------------------------------
@@ -583,6 +685,13 @@ with col_left:
                 "sl": float(chosen_pick["sl"]),
                 "t1": float(chosen_pick["t1"]),
                 "t2": float(chosen_pick["t2"]),
+                "last_observed_px": float(chosen_pick["entry"]),
+                "max_seen_px": float(chosen_pick["entry"]),
+                "min_seen_px": float(chosen_pick["entry"]),
+                "t1_hit": False,
+                "t2_hit": False,
+                "sl_hit": False,
+                "target_status": "PENDING_TARGET",
                 "status": "OPEN",
                 "exit_price": None,
                 "notes": chosen_pick["notes"],
@@ -626,6 +735,13 @@ with col_right:
                     "sl": float(top_row["sl"]),
                     "t1": float(top_row["t1"]),
                     "t2": float(top_row["t2"]),
+                    "last_observed_px": float(top_row["ltp"] or top_row["entry"]),
+                    "max_seen_px": max(float(top_row["ltp"] or 0.0), float(top_row["entry"])),
+                    "min_seen_px": float(top_row["entry"]),
+                    "t1_hit": False,
+                    "t2_hit": False,
+                    "sl_hit": False,
+                    "target_status": "PENDING_TARGET",
                     "status": "OPEN",
                     "exit_price": None,
                     "notes": f"Imported from tracker ({top_row['verdict']})",
@@ -675,6 +791,13 @@ with st.expander("➕ Log Custom Trade Manually", expanded=False):
             "sl": float(m_sl),
             "t1": float(m_t1),
             "t2": float(m_t2),
+            "last_observed_px": float(m_entry),
+            "max_seen_px": float(m_entry),
+            "min_seen_px": float(m_entry),
+            "t1_hit": False,
+            "t2_hit": False,
+            "sl_hit": False,
+            "target_status": "PENDING_TARGET",
             "status": "OPEN",
             "exit_price": None,
             "notes": "Manual entry",
@@ -700,6 +823,7 @@ else:
             "SL": t.get("sl", 0.0),
             "T1": t.get("t1", 0.0),
             "T2": t.get("t2", 0.0),
+            "Target State": t.get("target_status", "PENDING_TARGET"),
             "Status": t.get("status", "OPEN"),
             "Exit Px": t.get("exit_price"),
             "PnL (₹)": pnl_rs,
@@ -745,6 +869,16 @@ else:
         if st.button("💾 Update Trade", use_container_width=True):
             trades[sel_idx]["status"] = new_status
             trades[sel_idx]["exit_price"] = custom_exit_val if custom_exit_val > 0 else None
+            if new_status == "T1_HIT":
+                trades[sel_idx]["t1_hit"] = True
+                trades[sel_idx]["target_status"] = "T1_TARGET_HIT"
+            elif new_status == "T2_HIT":
+                trades[sel_idx]["t1_hit"] = True
+                trades[sel_idx]["t2_hit"] = True
+                trades[sel_idx]["target_status"] = "T2_TARGET_HIT"
+            elif new_status == "SL_HIT":
+                trades[sel_idx]["sl_hit"] = True
+                trades[sel_idx]["target_status"] = "SL_BREACHED"
             _save_trades_ledger(
                 trades,
                 sync_github=sync_gh_toggle,
@@ -848,7 +982,7 @@ with tab_ledger_hist:
 
         display_cols = [
             "Time (IST)", "Date", "Week", "Month", "Page", "Symbol",
-            "Side", "Qty", "Entry", "SL", "T1", "T2", "Status", "Exit Px", "PnL (₹)", "Proj T1 PnL (₹)", "Notes"
+            "Side", "Qty", "Entry", "SL", "T1", "T2", "Target State", "Status", "Exit Px", "PnL (₹)", "Proj T1 PnL (₹)", "Notes"
         ]
         st.dataframe(filtered_hist[display_cols], use_container_width=True, hide_index=True)
 
