@@ -438,3 +438,8 @@ else:
                 st.plotly_chart(fig, use_container_width=True)
 
         st.markdown("---")
+from utils.auto_end_recorder import publish_page_picks
+
+# Pass your page's DataFrame or list of stock/setup dicts if available, or None
+_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
+publish_page_picks("07_CNBC_Top20_Momentum_Scanner", _page_data)
