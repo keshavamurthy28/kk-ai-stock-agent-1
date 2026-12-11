@@ -235,7 +235,7 @@ def _normalize_candidate(item: dict[str, Any], default_page: str) -> dict[str, A
         "t1": round(t1, 2),
         "t2": round(t2, 2),
         "verdict": verdict,
-        "notes": str(item.get("notes") or item.get("reason") or f"Projected setup from {default_page}"),
+        "notes": str(item.get("notes") or item.get("reason") or f"Pulled from {default_page}"),
     }
 
 
@@ -268,7 +268,7 @@ def _collect_page_candidates(page_name: str) -> list[dict[str, Any]]:
                     if norm:
                         candidates.append(norm)
         elif isinstance(val, pd.DataFrame) and not val.empty:
-            for _, row in val.head(10).iterrows():
+            for _, row in val.head(15).iterrows():
                 norm = _normalize_candidate(row.to_dict(), page_name)
                 if norm:
                     candidates.append(norm)
@@ -285,13 +285,12 @@ def evaluate_target_progress(
     auto_close_on_target_or_sl: bool = False,
 ) -> tuple[list[dict[str, Any]], bool]:
     """
-    Checks projected setups against observed prices (last_px / ltp in tracker_df)
-    to track whether T1 or T2 or SL has been reached, improving profit/target accuracy visibility.
+    Checks projected setups against latest observed prices (ltp / entry in tracker_df)
+    to track whether T1 or T2 or SL was hit across all pages.
     """
     if not trades:
         return trades, False
 
-    # Build latest observed price per symbol from tracker_df
     latest_px_by_sym: dict[str, float] = {}
     if not tracker_df.empty and "symbol" in tracker_df.columns:
         sorted_trk = tracker_df.sort_values("recorded_at_ist", ascending=True)
@@ -338,8 +337,16 @@ def evaluate_target_progress(
         t2_reached = bool(t.get("t2_hit", False))
         sl_reached = bool(t.get("sl_hit", False))
 
-        check_px = max(obs_px, _safe_float(t.get("max_seen_px"))) if not is_short else min(obs_px or 1e18, _safe_float(t.get("min_seen_px")) or 1e18)
-        adverse_px = min(obs_px or 1e18, _safe_float(t.get("min_seen_px")) or 1e18) if not is_short else max(obs_px, _safe_float(t.get("max_seen_px")))
+        check_px = (
+            max(obs_px, _safe_float(t.get("max_seen_px")))
+            if not is_short
+            else min(obs_px or 1e18, _safe_float(t.get("min_seen_px")) or 1e18)
+        )
+        adverse_px = (
+            min(obs_px or 1e18, _safe_float(t.get("min_seen_px")) or 1e18)
+            if not is_short
+            else max(obs_px, _safe_float(t.get("max_seen_px")))
+        )
 
         if entry > 0 and check_px > 0:
             if not is_short:
@@ -404,8 +411,8 @@ def evaluate_target_progress(
 
 def end_of_page_auto_record(page_name: str) -> None:
     """
-    Records page snapshots and projected setups across ALL pages, and evaluates
-    whether projected targets (T1/T2) or SL were reached.
+    Unlocked continuous tracker across ALL pages: records snapshots and promotes
+    pulled stock/option setups into the ledger during market hours without blocking.
     """
     now_ist = _now_ist()
     ts_ist = now_ist.strftime("%Y-%m-%d %H:%M:%S")
@@ -414,7 +421,11 @@ def end_of_page_auto_record(page_name: str) -> None:
 
     auto_record_enabled = bool(st.session_state.get("auto_record_all_pages", True))
     auto_promote_ledger = bool(st.session_state.get("auto_promote_to_ledger", True))
+    only_market_hours = bool(st.session_state.get("record_only_market_hours", False))
     auto_close_targets = bool(st.session_state.get("auto_close_on_target_or_sl", False))
+
+    if not auto_record_enabled or (only_market_hours and not market_open):
+        return
 
     tracker_df = _load_tracker_df()
     existing_keys = set(
@@ -426,7 +437,7 @@ def end_of_page_auto_record(page_name: str) -> None:
     )
 
     new_tracker_rows: list[dict[str, Any]] = []
-    candidates = _collect_page_candidates(page_name) if auto_record_enabled else []
+    candidates = _collect_page_candidates(page_name)
 
     if candidates:
         for cand in candidates:
@@ -453,7 +464,7 @@ def end_of_page_auto_record(page_name: str) -> None:
                     "t2": cand["t2"],
                     "trigger_status": "MARKET_OPEN" if market_open else "OFF_MARKET",
                 })
-    elif auto_record_enabled and page_name != "App_And_Profit_Analyser":
+    elif page_name != "App_And_Profit_Analyser":
         visit_sym = f"{page_name}_VISIT"
         key = f"{bucket_ist}|{page_name}|{visit_sym}"
         if key not in existing_keys:
@@ -485,33 +496,13 @@ def end_of_page_auto_record(page_name: str) -> None:
     trades = _load_ledger_trades()
     ledger_changed = False
 
-    if auto_record_enabled and auto_promote_ledger and candidates:
-        today_str = now_ist.strftime("%Y-%m-%d")
-        max_trades = int(st.session_state.get("max_trades_per_day", 4))
-        daily_cap = float(st.session_state.get("daily_max_loss_rs", 5000.0))
+    if auto_promote_ledger and candidates:
         existing_ids = {str(t.get("trade_id", "")) for t in trades}
-
         for cand in candidates:
-            if cand["entry"] <= 0 or cand["sl"] <= 0:
+            if cand["entry"] <= 0:
                 continue
-            trade_id = f"AUTO_{now_ist.strftime('%Y%m%d')}_{cand['page']}_{cand['symbol']}"
+            trade_id = f"TRK_{now_ist.strftime('%Y%m%d')}_{cand['page']}_{cand['symbol']}"
             if trade_id in existing_ids:
-                continue
-
-            today_active = [
-                t for t in trades
-                if str(t.get("recorded_at_ist", "")).startswith(today_str)
-                and str(t.get("status", "OPEN")).upper() != "SKIPPED"
-            ]
-            current_risk = sum(
-                max(0.0, (_safe_float(t.get("entry")) - _safe_float(t.get("sl"))) * max(_safe_int(t.get("qty"), LOT_SIZE), 1))
-                for t in today_active
-                if str(t.get("status", "OPEN")).upper() in ("OPEN", "AUTO_TRACKED")
-            )
-            proj_risk = max(0.0, (cand["entry"] - cand["sl"]) * cand["qty"])
-            if len(today_active) >= max_trades:
-                break
-            if (current_risk + proj_risk) > daily_cap:
                 continue
 
             trades.append({
@@ -546,4 +537,4 @@ def end_of_page_auto_record(page_name: str) -> None:
         auto_close_on_target_or_sl=auto_close_targets,
     )
     if ledger_changed or eval_changed:
-        _save_ledger_trades(trades, f"Track target hits from {page_name} ({bucket_ist})")
+        _save_ledger_trades(trades, f"Track setups & targets from {page_name} ({bucket_ist})")
