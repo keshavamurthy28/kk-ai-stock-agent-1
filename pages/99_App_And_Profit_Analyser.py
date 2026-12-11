@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import base64
 from datetime import datetime, time as dt_time
+import io
 import json
 from pathlib import Path
 from typing import Any
@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 import plotly.graph_objects as go
-import requests
 import streamlit as st
 
 from utils.auto_end_recorder import (
@@ -19,6 +18,7 @@ from utils.auto_end_recorder import (
     _load_tracker_df,
     _merge_trades_by_id,
     _save_ledger_trades,
+    canonical_page_name,
     end_of_page_auto_record,
     evaluate_target_progress,
     fetch_latest_prices_for_trades,
@@ -56,31 +56,39 @@ def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
 
 def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
     status = str(trade.get("status", "OPEN")).upper()
-    qty = max(int(trade.get("qty", LOT_SIZE) or LOT_SIZE), 1)
+    qty = max(int(float(trade.get("qty", LOT_SIZE) or LOT_SIZE)), 1)
     entry = float(trade.get("entry", 0.0) or 0.0)
     sl = float(trade.get("sl", entry * 0.80) or entry * 0.80)
     t1 = float(trade.get("t1", entry * 1.30) or entry * 1.30)
     t2 = float(trade.get("t2", entry * 1.65) or entry * 1.65)
+    side = str(trade.get("side", "BUY")).upper()
+    is_short = "SELL" in side or "SHORT" in side
     exit_px = trade.get("exit_price")
 
     if status in ("OPEN", "AUTO_TRACKED", "SKIPPED"):
         return 0.0
+
+    px_used = 0.0
     if exit_px is not None and str(exit_px).strip() != "":
         try:
-            exit_num = float(exit_px)
-            if exit_num > 0:
-                return round((exit_num - entry) * qty, 2)
+            px_used = float(exit_px)
         except ValueError:
-            pass
-    if status == "SL_HIT":
-        return round((sl - entry) * qty, 2)
-    if status == "T1_HIT":
-        return round((t1 - entry) * qty, 2)
-    if status == "T2_HIT":
-        return round((t2 - entry) * qty, 2)
-    if status == "TIME_EXIT":
-        return round((entry * 1.05 - entry) * qty, 2)
-    return 0.0
+            px_used = 0.0
+
+    if px_used <= 0:
+        if status == "SL_HIT":
+            px_used = sl
+        elif status == "T1_HIT":
+            px_used = t1
+        elif status == "T2_HIT":
+            px_used = t2
+        elif status == "TIME_EXIT":
+            px_used = entry
+
+    if px_used <= 0:
+        return 0.0
+    diff = (entry - px_used) if is_short else (px_used - entry)
+    return round(diff * qty, 2)
 
 
 def _compute_projected_t1_pnl_rs(trade: dict[str, Any]) -> float:
@@ -89,11 +97,14 @@ def _compute_projected_t1_pnl_rs(trade: dict[str, Any]) -> float:
         return _compute_trade_pnl_rs(trade)
     if status == "SKIPPED":
         return 0.0
-    qty = max(int(trade.get("qty", LOT_SIZE) or LOT_SIZE), 1)
+    qty = max(int(float(trade.get("qty", LOT_SIZE) or LOT_SIZE)), 1)
     entry = float(trade.get("entry", 0.0) or 0.0)
     t1 = float(trade.get("t1", 0.0) or 0.0)
+    side = str(trade.get("side", "BUY")).upper()
+    is_short = "SELL" in side or "SHORT" in side
     if entry > 0 and t1 > 0:
-        return round((t1 - entry) * qty, 2)
+        diff = (entry - t1) if is_short else (t1 - entry)
+        return round(diff * qty, 2)
     return 0.0
 
 
@@ -103,11 +114,14 @@ def _compute_projected_t2_pnl_rs(trade: dict[str, Any]) -> float:
         return _compute_trade_pnl_rs(trade)
     if status == "SKIPPED":
         return 0.0
-    qty = max(int(trade.get("qty", LOT_SIZE) or LOT_SIZE), 1)
+    qty = max(int(float(trade.get("qty", LOT_SIZE) or LOT_SIZE)), 1)
     entry = float(trade.get("entry", 0.0) or 0.0)
     t2 = float(trade.get("t2", 0.0) or 0.0)
+    side = str(trade.get("side", "BUY")).upper()
+    is_short = "SELL" in side or "SHORT" in side
     if entry > 0 and t2 > 0:
-        return round((t2 - entry) * qty, 2)
+        diff = (entry - t2) if is_short else (t2 - entry)
+        return round(diff * qty, 2)
     return 0.0
 
 
@@ -129,34 +143,37 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
         if pd.notna(dt_ist):
             iso_cal = dt_ist.isocalendar()
             date_str = dt_ist.strftime("%Y-%m-%d")
+            time_only = dt_ist.strftime("%H:%M:%S")
             week_str = f"{iso_cal.year}-W{int(iso_cal.week):02d}"
             month_str = dt_ist.strftime("%Y-%m")
             year_str = dt_ist.strftime("%Y")
             ts_str = dt_ist.strftime("%Y-%m-%d %H:%M:%S")
         else:
-            date_str = "Unknown"
-            week_str = "Unknown"
-            month_str = "Unknown"
-            year_str = "Unknown"
+            date_str = str(t.get("Date") or "Unknown")
+            time_only = str(t.get("Time") or "")
+            week_str = str(t.get("Week") or "Unknown")
+            month_str = str(t.get("Month") or "Unknown")
+            year_str = str(t.get("Year") or "Unknown")
             ts_str = str(t.get("recorded_at_ist", ""))
 
         rows.append({
             "#": idx,
             "trade_id": str(t.get("trade_id", "")),
             "Time (IST)": ts_str,
+            "Time Only": time_only,
             "Date": date_str,
             "Week": week_str,
             "Month": month_str,
             "Year": year_str,
-            "Page": str(t.get("source_page") or t.get("page") or "Unknown"),
+            "Page": canonical_page_name(str(t.get("source_page") or t.get("page") or "Unknown")),
             "Symbol": str(t.get("symbol", "")),
             "Side": str(t.get("side", "BUY")),
-            "Qty": int(t.get("qty", LOT_SIZE) or LOT_SIZE),
+            "Qty": int(float(t.get("qty", LOT_SIZE) or LOT_SIZE)),
             "Entry": float(t.get("entry", 0.0) or 0.0),
             "SL": float(t.get("sl", 0.0) or 0.0),
             "T1": float(t.get("t1", 0.0) or 0.0),
             "T2": float(t.get("t2", 0.0) or 0.0),
-            "Latest Px": float(t.get("last_observed_px") or t.get("entry") or 0.0),
+            "Latest Px": float(t.get("last_observed_px") or t.get("exit_price") or t.get("entry") or 0.0),
             "T1_Hit": t1_hit,
             "T2_Hit": t2_hit,
             "SL_Hit": sl_hit,
@@ -204,26 +221,122 @@ def _rollup_table(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
     return res.sort_values(group_col, ascending=False).reset_index(drop=True)
 
 
+def _build_excel_bytes(ledger_df: pd.DataFrame, tracker_df: pd.DataFrame) -> bytes:
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        if ledger_df.empty:
+            pd.DataFrame(columns=[
+                "Date (IST)", "Time (IST)", "Week", "Month", "Source Page", "Symbol",
+                "Side", "Qty", "Entry (₹)", "Stop-Loss (₹)", "Target 1 (₹)", "Target 2 (₹)",
+                "Latest / Exit Px", "Status", "T1 Hit?", "T2 Hit?", "SL Hit?",
+                "Realized PnL (₹)", "Proj T1 PnL (₹)", "Proj T2 PnL (₹)", "Notes"
+            ]).to_excel(writer, sheet_name="Master_Ledger", index=False)
+        else:
+            export_df = pd.DataFrame({
+                "Date (IST)": ledger_df["Date"],
+                "Time (IST)": ledger_df["Time Only"],
+                "Week": ledger_df["Week"],
+                "Month": ledger_df["Month"],
+                "Source Page": ledger_df["Page"],
+                "Symbol": ledger_df["Symbol"],
+                "Side": ledger_df["Side"],
+                "Qty": ledger_df["Qty"],
+                "Entry (₹)": ledger_df["Entry"],
+                "Stop-Loss (₹)": ledger_df["SL"],
+                "Target 1 (₹)": ledger_df["T1"],
+                "Target 2 (₹)": ledger_df["T2"],
+                "Latest / Exit Px": ledger_df["Latest Px"],
+                "Status": ledger_df["Status"],
+                "T1 Hit?": ledger_df["T1_Hit"].astype(int),
+                "T2 Hit?": ledger_df["T2_Hit"].astype(int),
+                "SL Hit?": ledger_df["SL_Hit"].astype(int),
+                "Realized PnL (₹)": ledger_df["Realized PnL (₹)"],
+                "Proj T1 PnL (₹)": ledger_df["Proj T1 PnL (₹)"],
+                "Proj T2 PnL (₹)": ledger_df["Proj T2 PnL (₹)"],
+                "Notes": ledger_df["Notes"],
+            })
+            export_df.to_excel(writer, sheet_name="Master_Ledger", index=False)
+            _rollup_table(ledger_df, "Page").to_excel(writer, sheet_name="Page_Accuracy_Summary", index=False)
+            _rollup_table(ledger_df, "Date").to_excel(writer, sheet_name="Daily_Rollup", index=False)
+            _rollup_table(ledger_df, "Month").to_excel(writer, sheet_name="Monthly_Rollup", index=False)
+
+        if not tracker_df.empty:
+            tracker_df.to_excel(writer, sheet_name="Raw_Tracker_Log", index=False)
+
+    return buf.getvalue()
+
+
+def _import_uploaded_file(uploaded_file: Any) -> list[dict[str, Any]]:
+    name = str(uploaded_file.name).lower()
+    if name.endswith(".json"):
+        raw = json.loads(uploaded_file.read().decode("utf-8"))
+        return raw if isinstance(raw, list) else []
+
+    if name.endswith(".xlsx"):
+        df = pd.read_excel(uploaded_file, sheet_name="Master_Ledger")
+    else:
+        df = pd.read_csv(uploaded_file)
+
+    imported: list[dict[str, Any]] = []
+    for idx, r in df.iterrows():
+        sym = str(r.get("Symbol") or r.get("symbol") or "").strip()
+        if not sym:
+            continue
+        date_s = str(r.get("Date (IST)") or r.get("Date") or _now_ist().strftime("%Y-%m-%d")).strip()
+        time_s = str(r.get("Time (IST)") or r.get("Time Only") or "09:15:00").strip()
+        ts_full = f"{date_s} {time_s}" if len(time_s) <= 8 else time_s
+        pg = canonical_page_name(str(r.get("Source Page") or r.get("Page") or "Imported_Excel"))
+        entry = float(r.get("Entry (₹)") or r.get("Entry") or r.get("entry") or 0.0)
+        sl = float(r.get("Stop-Loss (₹)") or r.get("SL") or r.get("sl") or 0.0)
+        t1 = float(r.get("Target 1 (₹)") or r.get("T1") or r.get("t1") or 0.0)
+        t2 = float(r.get("Target 2 (₹)") or r.get("T2") or r.get("t2") or 0.0)
+        latest_px = float(r.get("Latest / Exit Px") or r.get("Latest Px") or entry)
+        status = str(r.get("Status") or "AUTO_TRACKED").upper()
+        imported.append({
+            "trade_id": f"IMP_{date_s.replace('-', '')}_{pg}_{sym}_{idx}",
+            "recorded_at_ist": ts_full,
+            "bucket_ist": ts_full[:16],
+            "source_page": pg,
+            "symbol": sym,
+            "side": str(r.get("Side") or "BUY").upper(),
+            "qty": int(float(r.get("Qty") or LOT_SIZE)),
+            "entry": entry,
+            "sl": sl,
+            "t1": t1,
+            "t2": t2,
+            "last_observed_px": latest_px,
+            "max_seen_px": max(entry, latest_px),
+            "min_seen_px": min(entry, latest_px) if latest_px > 0 else entry,
+            "t1_hit": status in ("T1_HIT", "T2_HIT"),
+            "t2_hit": status == "T2_HIT",
+            "sl_hit": status == "SL_HIT",
+            "target_status": "T2_TARGET_HIT" if status == "T2_HIT" else ("T1_TARGET_HIT" if status == "T1_HIT" else ("SL_BREACHED" if status == "SL_HIT" else "PENDING_TARGET")),
+            "status": status,
+            "exit_price": latest_px if status in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT") else None,
+            "notes": str(r.get("Notes") or "Restored from Excel/CSV"),
+        })
+    return imported
+
+
 # ---------------------------------------------------------
 # HEADER & TOP CONTROLS
 # ---------------------------------------------------------
 now_ist = _now_ist()
 today_ist_str = now_ist.strftime("%Y-%m-%d")
 market_open = _is_market_open_ist(now_ist)
-gh_token_present, gh_repo, gh_branch, gh_ledger_path = _gh_config()
+gh_token_present, _, _, _ = _gh_config()
 
-h1, h2 = st.columns([3, 1.35])
+h1, h2 = st.columns([2.8, 1.6])
 with h1:
     st.title("📒 Permanent Cross-Check Ledger & Target Accuracy")
     st.markdown(
-        "Auto-fetches latest prices inside **Profit Analyser**, logs every setup pulled across **all pages** "
-        "without lockouts, tracks **projected setups vs Target 1, Target 2 & Stop-Loss hits**, and keeps a "
-        "permanent ledger across **dates, weeks, months & years**."
+        "Live accuracy & PnL tracker across **all pages**—with **one-click Daily Excel (.xlsx) export** before market close "
+        "and **Excel/CSV/JSON upload restore** so you never lose a single day's history."
     )
 
 with h2:
     st.markdown("<br>", unsafe_allow_html=True)
-    b1, b2, b3 = st.columns([1.15, 1.15, 1.0])
+    b1, b2, b3 = st.columns([1.2, 1.0, 1.0])
     pull_gh_clicked = False
     with b1:
         if st.button("🔄 Auto-Fetch & Sync", type="primary", use_container_width=True):
@@ -240,15 +353,14 @@ with h2:
         st.session_state["auto_sync_github_ledger"] = sync_gh_toggle
 
     status_badge = "🟢 Market Open" if market_open else "🟡 Market Closed"
-    gh_badge = "☁️ GH Token Ready" if gh_token_present else "💾 Local/Session Only"
-    st.caption(f"{status_badge} • {gh_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
+    st.caption(f"{status_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
 
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 1. CONTINUOUS RECORDING & AUTO-FETCH SETTINGS (NO LOCKOUT)
+# 1. CONTINUOUS TRACKING & EXCEL BACKUP / RESTORE BAR
 # ---------------------------------------------------------
-c1, c2, c3, c4 = st.columns([1.3, 1.4, 1.4, 1.5])
+c1, c2, c3, c4 = st.columns([1.2, 1.3, 1.4, 1.5])
 with c1:
     default_lots = st.selectbox(f"📦 Default Lots (1 Lot = {LOT_SIZE})", [1, 2, 4, 8], index=0)
 with c2:
@@ -258,7 +370,7 @@ with c3:
     auto_promote = st.checkbox("Auto-Add Pulled Setups to Ledger", value=bool(st.session_state.get("auto_promote_to_ledger", True)))
     st.session_state["auto_promote_to_ledger"] = auto_promote
 with c4:
-    auto_fetch_px = st.checkbox("Auto-Fetch Latest Prices & Check T1/T2/SL", value=bool(st.session_state.get("auto_fetch_prices_in_ledger", True)))
+    auto_fetch_px = st.checkbox("Auto-Fetch Prices & Check T1/T2/SL", value=bool(st.session_state.get("auto_fetch_prices_in_ledger", True)))
     st.session_state["auto_fetch_prices_in_ledger"] = auto_fetch_px
 
     auto_close_targets = st.checkbox("Auto-Close Status on T1/T2/SL Hit", value=bool(st.session_state.get("auto_close_on_target_or_sl", True)))
@@ -271,10 +383,7 @@ if pull_gh_clicked:
         trades = _merge_trades_by_id(trades, gh_list)
 
 tracker_df = _load_tracker_df()
-
-fetched_px_map: dict[str, float] = {}
-if auto_fetch_px and trades:
-    fetched_px_map = fetch_latest_prices_for_trades(trades, tracker_df)
+fetched_px_map = fetch_latest_prices_for_trades(trades, tracker_df) if (auto_fetch_px and trades) else {}
 
 trades, eval_changed = evaluate_target_progress(
     trades=trades,
@@ -286,6 +395,28 @@ if eval_changed or pull_gh_clicked:
     _save_ledger_trades(trades, "Auto-fetch prices & evaluate T1/T2/SL targets")
 
 ledger_df = _build_ledger_df(trades)
+
+# Daily Excel Download + Restore Bar
+xl1, xl2 = st.columns([1.4, 2.0])
+with xl1:
+    st.download_button(
+        "⬇️ Download Daily Excel Ledger (.xlsx)",
+        data=_build_excel_bytes(ledger_df, tracker_df),
+        file_name=f"Trading_Ledger_AllPages_{today_ist_str}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type="primary",
+        use_container_width=True,
+    )
+with xl2:
+    with st.expander("⬆️ Upload Past Excel (.xlsx) / CSV / JSON to Merge into Dashboard", expanded=False):
+        up_file = st.file_uploader("Select previously downloaded ledger file", type=["xlsx", "csv", "json"], key="up_ledger")
+        if up_file is not None and st.button("Merge Uploaded File into Dashboard"):
+            restored = _import_uploaded_file(up_file)
+            if restored:
+                trades = _merge_trades_by_id(trades, restored)
+                _save_ledger_trades(trades, f"Restore {len(restored)} rows from {up_file.name}")
+                st.success(f"Merged {len(restored)} rows from {up_file.name}.")
+                st.rerun()
 
 # ---------------------------------------------------------
 # 2. PROJECTED vs TARGET 1 / TARGET 2 / SL ACCURACY SUMMARY
@@ -320,14 +451,14 @@ st.markdown("---")
 # ---------------------------------------------------------
 st.markdown("### 🧭 Page-by-Page Projected Setups, Target 1 / Target 2 / SL Hits & PnL")
 if ledger_df.empty:
-    st.info("No projected setups in the ledger yet. Visit scanner pages or log a setup below.")
+    st.info("No projected setups in the ledger yet. Visit scanner pages, upload a past Excel file, or log a setup below.")
 else:
     st.dataframe(_rollup_table(ledger_df, "Page"), use_container_width=True, hide_index=True)
 
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 4. COMPLETE LEDGER & MANUAL OUTCOME ADJUSTMENT
+# 4. MASTER CROSS-CHECK LEDGER & MANUAL OVERRIDE
 # ---------------------------------------------------------
 st.markdown("### 📋 Master Cross-Check Ledger")
 
@@ -353,7 +484,7 @@ with st.expander("➕ Add Setup Manually to Ledger", expanded=False):
             "trade_id": f"MAN_{_now_ist().strftime('%Y%m%d_%H%M%S')}_{add_sym}",
             "recorded_at_ist": _now_ist().strftime("%Y-%m-%d %H:%M:%S"),
             "bucket_ist": _now_ist().strftime("%Y-%m-%d %H:%M"),
-            "source_page": add_page.strip() or "App_And_Profit_Analyser",
+            "source_page": canonical_page_name(add_page.strip() or "App_And_Profit_Analyser"),
             "symbol": add_sym.strip(),
             "side": "BUY",
             "qty": int(add_lots) * LOT_SIZE,
@@ -376,52 +507,13 @@ with st.expander("➕ Add Setup Manually to Ledger", expanded=False):
         st.rerun()
 
 if not ledger_df.empty:
-    f1, f2, f3, f4, f5 = st.columns([1.1, 1.1, 1.1, 1.6, 1.3])
-    years_opts = ["All"] + sorted([y for y in ledger_df["Year"].unique() if y != "Unknown"], reverse=True)
-    months_opts = ["All"] + sorted([m for m in ledger_df["Month"].unique() if m != "Unknown"], reverse=True)
-    weeks_opts = ["All"] + sorted([w for w in ledger_df["Week"].unique() if w != "Unknown"], reverse=True)
-    pages_opts = ["All"] + sorted(ledger_df["Page"].unique())
-    outcomes_opts = ["All"] + sorted(ledger_df["Target Outcome"].unique())
-
-    with f1:
-        sel_yr = st.selectbox("Year", years_opts, key="f_yr")
-    with f2:
-        sel_mo = st.selectbox("Month", months_opts, key="f_mo")
-    with f3:
-        sel_wk = st.selectbox("Week", weeks_opts, key="f_wk")
-    with f4:
-        sel_pg = st.selectbox("Page", pages_opts, key="f_pg")
-    with f5:
-        sel_oc = st.selectbox("Target / SL", outcomes_opts, key="f_oc")
-
-    view_df = ledger_df.copy()
-    if sel_yr != "All":
-        view_df = view_df[view_df["Year"] == sel_yr]
-    if sel_mo != "All":
-        view_df = view_df[view_df["Month"] == sel_mo]
-    if sel_wk != "All":
-        view_df = view_df[view_df["Week"] == sel_wk]
-    if sel_pg != "All":
-        view_df = view_df[view_df["Page"] == sel_pg]
-    if sel_oc != "All":
-        view_df = view_df[view_df["Target Outcome"] == sel_oc]
-
-    valid_dates = pd.to_datetime(view_df["Date"], errors="coerce").dropna()
-    if not valid_dates.empty:
-        min_d, max_d = valid_dates.min().date(), valid_dates.max().date()
-        dr = st.date_input("Date Range (IST)", value=(min_d, max_d), min_value=min_d, max_value=max_d, key="f_dr")
-        if isinstance(dr, tuple) and len(dr) == 2:
-            d_ser = pd.to_datetime(view_df["Date"], errors="coerce").dt.date
-            view_df = view_df[(d_ser >= dr[0]) & (d_ser <= dr[1])]
-
     cols_show = [
         "#", "Time (IST)", "Date", "Week", "Month", "Page", "Symbol",
         "Entry", "SL", "T1", "T2", "Latest Px", "Target Outcome", "Status",
         "Realized PnL (₹)", "Proj T1 PnL (₹)", "Proj T2 PnL (₹)", "Notes"
     ]
-    st.dataframe(view_df[cols_show], use_container_width=True, hide_index=True)
+    st.dataframe(ledger_df[cols_show], use_container_width=True, hide_index=True)
 
-    # Manual status / exit override
     o1, o2, o3, o4 = st.columns([2.3, 1.3, 1.2, 1.2])
     with o1:
         idx_map = {
@@ -458,24 +550,6 @@ if not ledger_df.empty:
         fig.add_hline(y=0, line_dash="dash", line_color="#888888")
         fig.update_layout(template="plotly_dark", height=280, margin=dict(l=10, r=20, t=20, b=20))
         st.plotly_chart(fig, use_container_width=True)
-
-    ex1, ex2 = st.columns(2)
-    with ex1:
-        st.download_button(
-            "⬇️ Export Filtered Ledger (CSV)",
-            data=view_df[cols_show].to_csv(index=False).encode("utf-8"),
-            file_name=f"ledger_{today_ist_str}.csv",
-            mime="text/csv",
-            use_container_width=True,
-        )
-    with ex2:
-        st.download_button(
-            "⬇️ Export Full Ledger JSON",
-            data=json.dumps(trades, indent=2).encode("utf-8"),
-            file_name=f"ledger_full_{today_ist_str}.json",
-            mime="application/json",
-            use_container_width=True,
-        )
 
 st.markdown("---")
 
