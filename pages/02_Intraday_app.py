@@ -425,3 +425,8 @@ with tab_chart:
     st.plotly_chart(fig, use_container_width=True)
   else:
     st.warning("Could not render chart history for this symbol.")
+from utils.auto_end_recorder import publish_page_picks
+
+# Pass your page's DataFrame or list of stock/setup dicts if available, or None
+_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
+publish_page_picks("02_Intraday_app", _page_data)
