@@ -37,6 +37,7 @@ TRACKER_COLUMNS = [
 ]
 
 ALL_PAGE_NAMES: tuple[str, ...] = (
+    "Home_Terminal",
     "0000_Graph_Advanced_SMC_Terminal",
     "0001_Index_Options_Alpha_Sniper",
     "0002_Index",
@@ -61,6 +62,9 @@ ALL_PAGE_NAMES: tuple[str, ...] = (
 )
 
 PAGE_ALIASES: dict[str, str] = {
+    "app.py": "Home_Terminal",
+    "Home_Terminal": "Home_Terminal",
+    "Home Terminal": "Home_Terminal",
     "0000_Graph Advanced_SMC_Terminal.py": "0000_Graph_Advanced_SMC_Terminal",
     "0000_Graph_Advanced_SMC_Terminal": "0000_Graph_Advanced_SMC_Terminal",
     "0001_Index_Options_Alpha_Sniper.py": "0001_Index_Options_Alpha_Sniper",
@@ -123,35 +127,29 @@ PAGE_ALIASES: dict[str, str] = {
     "App_And_Profit_Analyser": "App_And_Profit_Analyser",
 }
 
-SESSION_PICK_KEYS = (
-    "live_scanner_picks",
-    "scanner_picks",
-    "active_picks",
-    "trade_signals",
-    "top_picks",
-    "alpha_picks",
-    "momentum_picks",
-    "breakout_picks",
-    "spurt_picks",
-    "smc_setups",
-    "macro_picks",
-    "intraday_picks",
-    "sector_picks",
-    "smart_money_picks",
-    "night_prep_picks",
-    "super_signal_picks",
-    "mudra_picks",
-    "prime_sniper_picks",
-    "bearish_picks",
-    "daily_top2_picks",
-    "cnbc_top20_picks",
-    "morning_desk_picks",
-    "volume_surge_picks",
-    "multi_breakout_picks",
-    "live_spurt_picks",
-    "bulk_deals_picks",
-    "fii_stock_picks",
-)
+PAGE_SESSION_KEYS: dict[str, tuple[str, ...]] = {
+    "Home_Terminal": ("recent_logged_picks", "master_picks", "home_picks"),
+    "0000_Graph_Advanced_SMC_Terminal": ("smc_setups", "smc_picks"),
+    "0001_Index_Options_Alpha_Sniper": ("alpha_picks", "options_sniper_picks"),
+    "0002_Index": ("index_picks",),
+    "00_Global_Macro_&_News_Shock_Radar": ("macro_picks",),
+    "02_Intraday_app": ("intraday_picks",),
+    "02_Sector_Rotation_Scanner": ("sector_picks",),
+    "02_Smart_Money_Pulse": ("smart_money_picks",),
+    "03_Night_Before_Prep_Scanner": ("night_prep_picks",),
+    "04_Matched_Super_Signal_Page": ("super_signal_picks",),
+    "05_MUDRA_Rendezvous_Callout_Terminal": ("mudra_picks",),
+    "05_PRIME_2-5_INTRADAY_SNIPER": ("prime_sniper_picks",),
+    "06_Bearish": ("bearish_picks",),
+    "06_Daily_Top_2_Picks": ("daily_top2_picks",),
+    "07_CNBC_Top20_Momentum_Scanner": ("cnbc_top20_picks", "momentum_picks"),
+    "08_Morning_Desk_Top_Picks": ("morning_desk_picks",),
+    "08_Volume_Surge_Scanner": ("volume_surge_picks",),
+    "09_Multi_Stock_Breakout_Scanner": ("multi_breakout_picks", "breakout_picks"),
+    "10_Live_Market_Spurt_Scanner": ("live_spurt_picks", "spurt_picks"),
+    "12_Institutional_Bulk_Deals": ("bulk_deals_picks",),
+    "13_FII_Stock_Tracker": ("fii_stock_picks",),
+}
 
 
 def canonical_page_name(page_name: str) -> str:
@@ -269,11 +267,15 @@ def _load_tracker_df() -> pd.DataFrame:
     for col in TRACKER_COLUMNS:
         if col not in df.columns:
             df[col] = None
+    if not df.empty and "page" in df.columns:
+        df["page"] = df["page"].apply(lambda p: canonical_page_name(str(p)) if pd.notna(p) else "")
     return df[TRACKER_COLUMNS]
 
 
 def _save_tracker_df(df: pd.DataFrame) -> None:
     clean_df = df[TRACKER_COLUMNS].copy()
+    if not clean_df.empty and "page" in clean_df.columns:
+        clean_df["page"] = clean_df["page"].apply(lambda p: canonical_page_name(str(p)) if pd.notna(p) else "")
     st.session_state["market_tracker_df"] = clean_df
     try:
         TRACKER_CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -289,18 +291,24 @@ def _merge_trades_by_id(primary: list[dict[str, Any]], secondary: list[dict[str,
     for idx, t in enumerate(secondary):
         if not isinstance(t, dict):
             continue
-        tid = str(t.get("trade_id") or f"ROW_{idx}_{t.get('recorded_at_ist', '')}_{t.get('symbol', '')}")
+        item = dict(t)
+        if "source_page" in item:
+            item["source_page"] = canonical_page_name(str(item["source_page"]))
+        tid = str(item.get("trade_id") or f"ROW_{idx}_{item.get('recorded_at_ist', '')}_{item.get('symbol', '')}")
         if tid not in merged:
             order.append(tid)
-        merged[tid] = dict(t)
+        merged[tid] = item
 
     for idx, t in enumerate(primary):
         if not isinstance(t, dict):
             continue
-        tid = str(t.get("trade_id") or f"ROW_{idx}_{t.get('recorded_at_ist', '')}_{t.get('symbol', '')}")
+        item = dict(t)
+        if "source_page" in item:
+            item["source_page"] = canonical_page_name(str(item["source_page"]))
+        tid = str(item.get("trade_id") or f"ROW_{idx}_{item.get('recorded_at_ist', '')}_{item.get('symbol', '')}")
         if tid not in merged:
             order.append(tid)
-        merged[tid] = dict(t)
+        merged[tid] = item
 
     return [merged[k] for k in order]
 
@@ -342,7 +350,7 @@ def _save_ledger_trades(trades: list[dict[str, Any]], commit_msg: str = "Update 
 
 
 def _normalize_candidate(item: dict[str, Any], default_page: str) -> dict[str, Any] | None:
-    page_id = canonical_page_name(str(item.get("page") or item.get("scanner") or default_page))
+    page_id = canonical_page_name(str(item.get("page") or item.get("scanner") or item.get("module") or default_page))
 
     sym = str(
         item.get("symbol")
@@ -357,13 +365,31 @@ def _normalize_candidate(item: dict[str, Any], default_page: str) -> dict[str, A
         return None
 
     ltp = _safe_float(item.get("ltp") or item.get("price") or item.get("last_price") or item.get("close"))
-    entry = _safe_float(item.get("entry") or item.get("buy_price") or item.get("trigger"))
+    entry = _safe_float(
+        item.get("entry")
+        or item.get("entry_price")
+        or item.get("buy_price")
+        or item.get("trigger")
+    )
     if entry <= 0 and ltp > 0:
         entry = ltp
 
-    sl = _safe_float(item.get("sl") or item.get("stop_loss") or item.get("stoploss"))
-    t1 = _safe_float(item.get("t1") or item.get("target1") or item.get("target_1") or item.get("target"))
-    t2 = _safe_float(item.get("t2") or item.get("target2") or item.get("target_2"))
+    sl = _safe_float(
+        item.get("sl")
+        or item.get("stop_loss")
+        or item.get("stoploss")
+    )
+    t1 = _safe_float(
+        item.get("t1")
+        or item.get("target_1")
+        or item.get("target1")
+        or item.get("target")
+    )
+    t2 = _safe_float(
+        item.get("t2")
+        or item.get("target_2")
+        or item.get("target2")
+    )
 
     side = str(item.get("side") or item.get("direction") or item.get("action") or "BUY").upper()
     opt_type = str(item.get("opt_type") or item.get("option_type") or item.get("type") or "").upper()
@@ -418,8 +444,8 @@ def _normalize_candidate(item: dict[str, Any], default_page: str) -> dict[str, A
 
 def publish_page_picks(page_name: str, data: Any) -> None:
     """
-    Publishes stocks/setups from any page (DataFrame or list of dicts) into
-    live_scanner_picks[canonical_page] and records them immediately.
+    Publishes stocks/setups strictly for `page_name` into live_scanner_picks[page_id]
+    and records them into tracker + ledger.
     """
     page_id = canonical_page_name(page_name)
     records: list[dict[str, Any]] = []
@@ -427,78 +453,61 @@ def publish_page_picks(page_name: str, data: Any) -> None:
     if isinstance(data, pd.DataFrame) and not data.empty:
         for _, row in data.iterrows():
             rec = row.to_dict()
-            rec.setdefault("page", page_id)
+            rec["page"] = page_id
             records.append(rec)
     elif isinstance(data, list):
         for item in data:
             if isinstance(item, dict):
                 rec = dict(item)
-                rec.setdefault("page", page_id)
+                rec["page"] = page_id
                 records.append(rec)
 
+    lsp = st.session_state.get("live_scanner_picks")
+    if not isinstance(lsp, dict):
+        lsp = {}
     if records:
-        lsp = st.session_state.get("live_scanner_picks")
-        if not isinstance(lsp, dict):
-            lsp = {}
         lsp[page_id] = records
-        st.session_state["live_scanner_picks"] = lsp
+    st.session_state["live_scanner_picks"] = lsp
 
     end_of_page_auto_record(page_id)
 
 
 def _collect_page_candidates(page_name: str) -> list[dict[str, Any]]:
+    """
+    Strictly collects candidates belonging to `page_id` so each page's pulled
+    stocks are attributed cleanly to that specific page.
+    """
     page_id = canonical_page_name(page_name)
+    if page_id == "App_And_Profit_Analyser":
+        return []
+
     candidates: list[dict[str, Any]] = []
 
     lsp = st.session_state.get("live_scanner_picks")
     if isinstance(lsp, dict):
         for src_page, items in lsp.items():
-            resolved_src = canonical_page_name(str(src_page or page_id))
-            if isinstance(items, list):
-                for it in items:
-                    if isinstance(it, dict):
-                        norm = _normalize_candidate(it, resolved_src)
-                        if norm:
-                            candidates.append(norm)
-    elif isinstance(lsp, list):
-        for it in lsp:
-            if isinstance(it, dict):
-                norm = _normalize_candidate(it, page_id)
-                if norm:
-                    candidates.append(norm)
+            resolved_src = canonical_page_name(str(src_page or ""))
+            if resolved_src != page_id or not isinstance(items, list):
+                continue
+            for it in items:
+                if isinstance(it, dict):
+                    norm = _normalize_candidate(it, page_id)
+                    if norm and norm["page"] == page_id:
+                        candidates.append(norm)
 
-    for key in SESSION_PICK_KEYS:
-        if key == "live_scanner_picks":
-            continue
+    for key in PAGE_SESSION_KEYS.get(page_id, ()):
         val = st.session_state.get(key)
         if isinstance(val, list):
             for it in val:
                 if isinstance(it, dict):
                     norm = _normalize_candidate(it, page_id)
-                    if norm:
+                    if norm and norm["page"] == page_id:
                         candidates.append(norm)
         elif isinstance(val, pd.DataFrame) and not val.empty:
-            for _, row in val.head(20).iterrows():
+            for _, row in val.head(25).iterrows():
                 norm = _normalize_candidate(row.to_dict(), page_id)
-                if norm:
+                if norm and norm["page"] == page_id:
                     candidates.append(norm)
-
-    # Also auto-harvest any DataFrame in session_state that contains symbol/ticker + price/ltp
-    for s_key, s_val in list(st.session_state.items()):
-        if isinstance(s_val, pd.DataFrame) and not s_val.empty and len(s_val.columns) >= 2:
-            cols_lower = {str(c).lower().strip() for c in s_val.columns}
-            has_sym = bool(cols_lower & {"symbol", "ticker", "scrip", "contract", "stock"})
-            has_px = bool(cols_lower & {"ltp", "price", "last_price", "close", "entry"})
-            if has_sym and has_px:
-                inferred_page = page_id
-                for known in ALL_PAGE_NAMES:
-                    if known.lower() in str(s_key).lower():
-                        inferred_page = known
-                        break
-                for _, row in s_val.head(15).iterrows():
-                    norm = _normalize_candidate(row.to_dict(), inferred_page)
-                    if norm:
-                        candidates.append(norm)
 
     deduped: dict[tuple[str, str], dict[str, Any]] = {}
     for c in candidates:
@@ -562,8 +571,9 @@ def evaluate_target_progress(
     fetched_prices: dict[str, float] | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     """
-    Evaluates every projected setup against latest observed prices to update
-    t1_hit, t2_hit, sl_hit, target_status, and closed status (T1_HIT, T2_HIT, SL_HIT).
+    Refined T1 vs T2 vs SL evaluator:
+    - Checks T1 and T2 independently so T2 hits are never suppressed when T1 was already hit.
+    - Tracks peak favorable price (max_seen_px / min_seen_px) and checks SL accurately.
     """
     if not trades:
         return trades, False
@@ -589,6 +599,13 @@ def evaluate_target_progress(
     for t in trades:
         if not isinstance(t, dict):
             continue
+
+        if "source_page" in t:
+            canon_sp = canonical_page_name(str(t["source_page"]))
+            if canon_sp != t["source_page"]:
+                t["source_page"] = canon_sp
+                changed = True
+
         sym = str(t.get("symbol") or "").strip()
         entry = _safe_float(t.get("entry"))
         sl = _safe_float(t.get("sl"))
@@ -623,7 +640,7 @@ def evaluate_target_progress(
         t2_reached = bool(t.get("t2_hit", False))
         sl_reached = bool(t.get("sl_hit", False))
 
-        check_px = (
+        favorable_px = (
             max(obs_px, _safe_float(t.get("max_seen_px")))
             if not is_short
             else min(obs_px or 1e18, _safe_float(t.get("min_seen_px")) or 1e18)
@@ -634,24 +651,24 @@ def evaluate_target_progress(
             else max(obs_px, _safe_float(t.get("max_seen_px")))
         )
 
-        if entry > 0 and check_px > 0:
+        if entry > 0 and favorable_px > 0:
             if not is_short:
-                if t2 > 0 and check_px >= t2:
+                if t1 > 0 and favorable_px >= t1:
+                    t1_reached = True
+                if t2 > 0 and favorable_px >= t2:
                     t1_reached = True
                     t2_reached = True
-                elif t1 > 0 and check_px >= t1:
-                    t1_reached = True
             else:
-                if t2 > 0 and check_px <= t2:
+                if t1 > 0 and favorable_px <= t1:
+                    t1_reached = True
+                if t2 > 0 and favorable_px <= t2:
                     t1_reached = True
                     t2_reached = True
-                elif t1 > 0 and check_px <= t1:
-                    t1_reached = True
 
-        if entry > 0 and sl > 0 and adverse_px > 0 and not t1_reached:
-            if not is_short and adverse_px <= sl:
+        if entry > 0 and sl > 0 and adverse_px > 0 and not t2_reached:
+            if not is_short and adverse_px <= sl and not t1_reached:
                 sl_reached = True
-            elif is_short and adverse_px >= sl:
+            elif is_short and adverse_px >= sl and not t1_reached:
                 sl_reached = True
 
         if t1_reached != bool(t.get("t1_hit", False)):
@@ -678,16 +695,16 @@ def evaluate_target_progress(
             changed = True
 
         cur_status = str(t.get("status", "OPEN")).upper()
-        if auto_close_on_target_or_sl and cur_status in ("OPEN", "AUTO_TRACKED"):
-            if t2_reached and t2 > 0:
+        if auto_close_on_target_or_sl and cur_status in ("OPEN", "AUTO_TRACKED", "T1_HIT"):
+            if t2_reached and t2 > 0 and cur_status != "T2_HIT":
                 t["status"] = "T2_HIT"
                 t["exit_price"] = t2
                 changed = True
-            elif t1_reached and t1 > 0:
+            elif t1_reached and t1 > 0 and cur_status in ("OPEN", "AUTO_TRACKED"):
                 t["status"] = "T1_HIT"
                 t["exit_price"] = t1
                 changed = True
-            elif sl_reached and sl > 0:
+            elif sl_reached and sl > 0 and cur_status in ("OPEN", "AUTO_TRACKED"):
                 t["status"] = "SL_HIT"
                 t["exit_price"] = sl
                 changed = True
@@ -697,8 +714,8 @@ def evaluate_target_progress(
 
 def end_of_page_auto_record(page_name: str) -> None:
     """
-    Records page visits and pulled setups across ALL pages continuously
-    during market hours without lockouts.
+    Records page visits and pulled setups strictly for `page_name` continuously
+    without lockouts.
     """
     page_id = canonical_page_name(page_name)
     now_ist = _now_ist()
