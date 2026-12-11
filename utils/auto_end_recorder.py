@@ -92,6 +92,29 @@ def _gh_config() -> tuple[str | None, str, str, str]:
         return (None, "keshavamurthy28/kk-ai-stock-agent-1", "main", "data/profit_analyser_ledger.json")
 
 
+def _fetch_ledger_from_github() -> list[dict[str, Any]] | None:
+    token, repo, branch, gh_path = _gh_config()
+    if not token:
+        return None
+    url = f"https://api.github.com/repos/{repo}/contents/{gh_path}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+    }
+    try:
+        res = requests.get(url, headers=headers, params={"ref": branch}, timeout=10)
+        if res.status_code != 200:
+            return None
+        content_b64 = res.json().get("content", "")
+        if not content_b64:
+            return None
+        decoded = base64.b64decode(content_b64).decode("utf-8")
+        parsed = json.loads(decoded)
+        return parsed if isinstance(parsed, list) else None
+    except Exception:
+        return None
+
+
 def _sync_ledger_to_github(trades: list[dict[str, Any]], commit_msg: str) -> bool:
     token, repo, branch, gh_path = _gh_config()
     if not token:
@@ -147,22 +170,55 @@ def _save_tracker_df(df: pd.DataFrame) -> None:
         pass
 
 
-def _load_ledger_trades() -> list[dict[str, Any]]:
-    if "profit_analyser_trades" in st.session_state and isinstance(st.session_state["profit_analyser_trades"], list):
-        return list(st.session_state["profit_analyser_trades"])
+def _merge_trades_by_id(primary: list[dict[str, Any]], secondary: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    merged: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+
+    for idx, t in enumerate(secondary):
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get("trade_id") or f"ROW_{idx}_{t.get('recorded_at_ist', '')}_{t.get('symbol', '')}")
+        if tid not in merged:
+            order.append(tid)
+        merged[tid] = dict(t)
+
+    for idx, t in enumerate(primary):
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get("trade_id") or f"ROW_{idx}_{t.get('recorded_at_ist', '')}_{t.get('symbol', '')}")
+        if tid not in merged:
+            order.append(tid)
+        merged[tid] = dict(t)
+
+    return [merged[k] for k in order]
+
+
+def _load_ledger_trades(pull_remote: bool = False) -> list[dict[str, Any]]:
+    session_trades = (
+        st.session_state["profit_analyser_trades"]
+        if "profit_analyser_trades" in st.session_state and isinstance(st.session_state["profit_analyser_trades"], list)
+        else []
+    )
+    disk_trades: list[dict[str, Any]] = []
     if LEDGER_JSON_PATH.exists():
         try:
             raw = json.loads(LEDGER_JSON_PATH.read_text(encoding="utf-8"))
             if isinstance(raw, list):
-                st.session_state["profit_analyser_trades"] = raw
-                return list(raw)
+                disk_trades = raw
         except Exception:
             pass
-    st.session_state["profit_analyser_trades"] = []
-    return []
+
+    combined = _merge_trades_by_id(session_trades, disk_trades)
+    if pull_remote or not combined:
+        gh_trades = _fetch_ledger_from_github()
+        if isinstance(gh_trades, list) and gh_trades:
+            combined = _merge_trades_by_id(combined, gh_trades)
+
+    st.session_state["profit_analyser_trades"] = combined
+    return list(combined)
 
 
-def _save_ledger_trades(trades: list[dict[str, Any]], commit_msg: str) -> None:
+def _save_ledger_trades(trades: list[dict[str, Any]], commit_msg: str = "Update ledger") -> None:
     st.session_state["profit_analyser_trades"] = trades
     try:
         LEDGER_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -279,14 +335,67 @@ def _collect_page_candidates(page_name: str) -> list[dict[str, Any]]:
     return list(deduped.values())
 
 
+def fetch_latest_prices_for_trades(
+    trades: list[dict[str, Any]],
+    tracker_df: pd.DataFrame,
+) -> dict[str, float]:
+    """
+    Auto-fetches latest prices from:
+    1) market_tracker_df / live_scanner_picks in session state
+    2) yfinance for equity/index tickers (e.g. POWERGRID.NS, ^NSEI) when available
+    """
+    price_map: dict[str, float] = {}
+
+    if not tracker_df.empty and "symbol" in tracker_df.columns:
+        sorted_trk = tracker_df.sort_values("recorded_at_ist", ascending=True)
+        for _, r in sorted_trk.iterrows():
+            sym = str(r.get("symbol") or "").strip()
+            px = _safe_float(r.get("ltp"))
+            if px <= 0:
+                px = _safe_float(r.get("entry"))
+            if sym and px > 0:
+                price_map[sym] = round(px, 2)
+
+    # Collect equity/index symbols that are not option contracts
+    yf_candidates: list[str] = []
+    for t in trades:
+        sym = str(t.get("symbol") or "").strip()
+        if not sym or sym.endswith(("CE", "PE")):
+            continue
+        ticker = sym if (sym.endswith((".NS", ".BO")) or sym.startswith("^")) else f"{sym}.NS"
+        if ticker not in yf_candidates:
+            yf_candidates.append(ticker)
+
+    if yf_candidates:
+        try:
+            import yfinance as yf  # type: ignore
+
+            for tk in yf_candidates[:25]:
+                try:
+                    hist = yf.Ticker(tk).history(period="1d", interval="5m")
+                    if hist is not None and not hist.empty and "Close" in hist.columns:
+                        last_close = _safe_float(hist["Close"].dropna().iloc[-1])
+                        if last_close > 0:
+                            base_sym = tk[:-3] if tk.endswith((".NS", ".BO")) else tk
+                            price_map[tk] = round(last_close, 2)
+                            price_map[base_sym] = round(last_close, 2)
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    return price_map
+
+
 def evaluate_target_progress(
     trades: list[dict[str, Any]],
     tracker_df: pd.DataFrame,
-    auto_close_on_target_or_sl: bool = False,
+    auto_close_on_target_or_sl: bool = True,
+    fetched_prices: dict[str, float] | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     """
-    Checks projected setups against latest observed prices (ltp / entry in tracker_df)
-    to track whether T1 or T2 or SL was hit across all pages.
+    Evaluates every projected setup against latest observed prices to update
+    t1_hit, t2_hit, sl_hit, target_status, and closed status (T1_HIT, T2_HIT, SL_HIT).
     """
     if not trades:
         return trades, False
@@ -302,6 +411,12 @@ def evaluate_target_progress(
             if sym and px > 0:
                 latest_px_by_sym[sym] = px
 
+    if fetched_prices:
+        for k, v in fetched_prices.items():
+            px = _safe_float(v)
+            if k and px > 0:
+                latest_px_by_sym[str(k).strip()] = px
+
     changed = False
     for t in trades:
         if not isinstance(t, dict):
@@ -315,11 +430,14 @@ def evaluate_target_progress(
         is_short = "SELL" in side or "SHORT" in side
 
         obs_px = _safe_float(t.get("last_observed_px"))
-        if sym in latest_px_by_sym:
-            obs_px = latest_px_by_sym[sym]
-            if _safe_float(t.get("last_observed_px")) != obs_px:
-                t["last_observed_px"] = obs_px
-                changed = True
+        for key_try in (sym, f"{sym}.NS", f"{sym}.BO"):
+            if key_try in latest_px_by_sym and latest_px_by_sym[key_try] > 0:
+                obs_px = latest_px_by_sym[key_try]
+                break
+
+        if obs_px > 0 and _safe_float(t.get("last_observed_px")) != obs_px:
+            t["last_observed_px"] = obs_px
+            changed = True
 
         if obs_px > 0:
             prev_max = _safe_float(t.get("max_seen_px"), obs_px)
@@ -411,8 +529,8 @@ def evaluate_target_progress(
 
 def end_of_page_auto_record(page_name: str) -> None:
     """
-    Unlocked continuous tracker across ALL pages: records snapshots and promotes
-    pulled stock/option setups into the ledger during market hours without blocking.
+    Records page visits and pulled setups across ALL pages continuously
+    during market hours without lockouts.
     """
     now_ist = _now_ist()
     ts_ist = now_ist.strftime("%Y-%m-%d %H:%M:%S")
@@ -422,7 +540,6 @@ def end_of_page_auto_record(page_name: str) -> None:
     auto_record_enabled = bool(st.session_state.get("auto_record_all_pages", True))
     auto_promote_ledger = bool(st.session_state.get("auto_promote_to_ledger", True))
     only_market_hours = bool(st.session_state.get("record_only_market_hours", False))
-    auto_close_targets = bool(st.session_state.get("auto_close_on_target_or_sl", False))
 
     if not auto_record_enabled or (only_market_hours and not market_open):
         return
@@ -493,11 +610,11 @@ def end_of_page_auto_record(page_name: str) -> None:
         tracker_df = pd.concat([tracker_df, pd.DataFrame(new_tracker_rows)], ignore_index=True)
         _save_tracker_df(tracker_df)
 
-    trades = _load_ledger_trades()
-    ledger_changed = False
-
     if auto_promote_ledger and candidates:
+        trades = _load_ledger_trades()
         existing_ids = {str(t.get("trade_id", "")) for t in trades}
+        added_any = False
+
         for cand in candidates:
             if cand["entry"] <= 0:
                 continue
@@ -529,12 +646,7 @@ def end_of_page_auto_record(page_name: str) -> None:
                 "notes": cand["notes"],
             })
             existing_ids.add(trade_id)
-            ledger_changed = True
+            added_any = True
 
-    trades, eval_changed = evaluate_target_progress(
-        trades=trades,
-        tracker_df=tracker_df,
-        auto_close_on_target_or_sl=auto_close_targets,
-    )
-    if ledger_changed or eval_changed:
-        _save_ledger_trades(trades, f"Track setups & targets from {page_name} ({bucket_ist})")
+        if added_any:
+            _save_ledger_trades(trades, f"Auto-record setups from {page_name} ({bucket_ist})")
