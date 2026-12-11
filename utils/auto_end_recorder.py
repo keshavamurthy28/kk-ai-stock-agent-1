@@ -76,8 +76,7 @@ def _safe_float(val: Any, default: float = 0.0) -> float:
 
 def _safe_int(val: Any, default: int = 0) -> int:
     try:
-        f = _safe_float(val, float(default))
-        return int(round(f))
+        return int(round(_safe_float(val, float(default))))
     except Exception:
         return default
 
@@ -205,7 +204,7 @@ def _normalize_candidate(item: dict[str, Any], default_page: str) -> dict[str, A
         else:
             opt_type = ""
 
-    is_bearish = ("SELL" in side) or ("SHORT" in side) or ("BEAR" in side) or (opt_type == "PE")
+    is_bearish = ("SELL" in side) or ("SHORT" in side) or ("BEAR" in side) or (opt_type == "PE" and "BUY" not in side)
 
     if entry > 0:
         if sl <= 0:
@@ -236,15 +235,12 @@ def _normalize_candidate(item: dict[str, Any], default_page: str) -> dict[str, A
         "t1": round(t1, 2),
         "t2": round(t2, 2),
         "verdict": verdict,
-        "notes": str(item.get("notes") or item.get("reason") or f"Auto-captured from {default_page}"),
+        "notes": str(item.get("notes") or item.get("reason") or f"Projected setup from {default_page}"),
     }
 
 
 def _collect_page_candidates(page_name: str) -> list[dict[str, Any]]:
-    """Extracts structured picks/rows from session_state across all pages."""
     candidates: list[dict[str, Any]] = []
-
-    # 1. Check live_scanner_picks (dict of page -> list[dict] or list[dict])
     lsp = st.session_state.get("live_scanner_picks")
     if isinstance(lsp, dict):
         for src_page, items in lsp.items():
@@ -261,7 +257,6 @@ def _collect_page_candidates(page_name: str) -> list[dict[str, Any]]:
                 if norm:
                     candidates.append(norm)
 
-    # 2. Check other common session_state pick containers
     for key in SESSION_PICK_KEYS:
         if key == "live_scanner_picks":
             continue
@@ -278,26 +273,148 @@ def _collect_page_candidates(page_name: str) -> list[dict[str, Any]]:
                 if norm:
                     candidates.append(norm)
 
-    # Deduplicate by (page, symbol)
     deduped: dict[tuple[str, str], dict[str, Any]] = {}
     for c in candidates:
         deduped[(c["page"], c["symbol"])] = c
     return list(deduped.values())
 
 
+def evaluate_target_progress(
+    trades: list[dict[str, Any]],
+    tracker_df: pd.DataFrame,
+    auto_close_on_target_or_sl: bool = False,
+) -> tuple[list[dict[str, Any]], bool]:
+    """
+    Checks projected setups against observed prices (last_px / ltp in tracker_df)
+    to track whether T1 or T2 or SL has been reached, improving profit/target accuracy visibility.
+    """
+    if not trades:
+        return trades, False
+
+    # Build latest observed price per symbol from tracker_df
+    latest_px_by_sym: dict[str, float] = {}
+    if not tracker_df.empty and "symbol" in tracker_df.columns:
+        sorted_trk = tracker_df.sort_values("recorded_at_ist", ascending=True)
+        for _, r in sorted_trk.iterrows():
+            sym = str(r.get("symbol") or "").strip()
+            px = _safe_float(r.get("ltp"))
+            if px <= 0:
+                px = _safe_float(r.get("entry"))
+            if sym and px > 0:
+                latest_px_by_sym[sym] = px
+
+    changed = False
+    for t in trades:
+        if not isinstance(t, dict):
+            continue
+        sym = str(t.get("symbol") or "").strip()
+        entry = _safe_float(t.get("entry"))
+        sl = _safe_float(t.get("sl"))
+        t1 = _safe_float(t.get("t1"))
+        t2 = _safe_float(t.get("t2"))
+        side = str(t.get("side") or "BUY").upper()
+        is_short = "SELL" in side or "SHORT" in side
+
+        obs_px = _safe_float(t.get("last_observed_px"))
+        if sym in latest_px_by_sym:
+            obs_px = latest_px_by_sym[sym]
+            if _safe_float(t.get("last_observed_px")) != obs_px:
+                t["last_observed_px"] = obs_px
+                changed = True
+
+        if obs_px > 0:
+            prev_max = _safe_float(t.get("max_seen_px"), obs_px)
+            prev_min = _safe_float(t.get("min_seen_px"), obs_px)
+            new_max = max(prev_max, obs_px)
+            new_min = min(prev_min, obs_px) if prev_min > 0 else obs_px
+            if new_max != _safe_float(t.get("max_seen_px")):
+                t["max_seen_px"] = new_max
+                changed = True
+            if new_min != _safe_float(t.get("min_seen_px")):
+                t["min_seen_px"] = new_min
+                changed = True
+
+        t1_reached = bool(t.get("t1_hit", False))
+        t2_reached = bool(t.get("t2_hit", False))
+        sl_reached = bool(t.get("sl_hit", False))
+
+        check_px = max(obs_px, _safe_float(t.get("max_seen_px"))) if not is_short else min(obs_px or 1e18, _safe_float(t.get("min_seen_px")) or 1e18)
+        adverse_px = min(obs_px or 1e18, _safe_float(t.get("min_seen_px")) or 1e18) if not is_short else max(obs_px, _safe_float(t.get("max_seen_px")))
+
+        if entry > 0 and check_px > 0:
+            if not is_short:
+                if t2 > 0 and check_px >= t2:
+                    t1_reached = True
+                    t2_reached = True
+                elif t1 > 0 and check_px >= t1:
+                    t1_reached = True
+            else:
+                if t2 > 0 and check_px <= t2:
+                    t1_reached = True
+                    t2_reached = True
+                elif t1 > 0 and check_px <= t1:
+                    t1_reached = True
+
+        if entry > 0 and sl > 0 and adverse_px > 0 and not t1_reached:
+            if not is_short and adverse_px <= sl:
+                sl_reached = True
+            elif is_short and adverse_px >= sl:
+                sl_reached = True
+
+        if t1_reached != bool(t.get("t1_hit", False)):
+            t["t1_hit"] = t1_reached
+            changed = True
+        if t2_reached != bool(t.get("t2_hit", False)):
+            t["t2_hit"] = t2_reached
+            changed = True
+        if sl_reached != bool(t.get("sl_hit", False)):
+            t["sl_hit"] = sl_reached
+            changed = True
+
+        if t2_reached:
+            proj_state = "T2_TARGET_HIT"
+        elif t1_reached:
+            proj_state = "T1_TARGET_HIT"
+        elif sl_reached:
+            proj_state = "SL_BREACHED"
+        else:
+            proj_state = "PENDING_TARGET"
+
+        if t.get("target_status") != proj_state:
+            t["target_status"] = proj_state
+            changed = True
+
+        cur_status = str(t.get("status", "OPEN")).upper()
+        if auto_close_on_target_or_sl and cur_status in ("OPEN", "AUTO_TRACKED"):
+            if t2_reached and t2 > 0:
+                t["status"] = "T2_HIT"
+                t["exit_price"] = t2
+                changed = True
+            elif t1_reached and t1 > 0:
+                t["status"] = "T1_HIT"
+                t["exit_price"] = t1
+                changed = True
+            elif sl_reached and sl > 0:
+                t["status"] = "SL_HIT"
+                t["exit_price"] = sl
+                changed = True
+
+    return trades, changed
+
+
 def end_of_page_auto_record(page_name: str) -> None:
     """
-    Automatically records a page snapshot into market_tracker_log.csv on every page visit/rerun,
-    and optionally promotes valid setups into profit_analyser_trades when auto-recording is enabled.
+    Records page snapshots and projected setups across ALL pages, and evaluates
+    whether projected targets (T1/T2) or SL were reached.
     """
     now_ist = _now_ist()
     ts_ist = now_ist.strftime("%Y-%m-%d %H:%M:%S")
     bucket_ist = now_ist.strftime("%Y-%m-%d %H:%M")
     market_open = _is_market_open_ist(now_ist)
 
-    # Ensure auto_record_all_pages defaults to True so all pages record automatically
     auto_record_enabled = bool(st.session_state.get("auto_record_all_pages", True))
     auto_promote_ledger = bool(st.session_state.get("auto_promote_to_ledger", True))
+    auto_close_targets = bool(st.session_state.get("auto_close_on_target_or_sl", False))
 
     tracker_df = _load_tracker_df()
     existing_keys = set(
@@ -337,7 +454,6 @@ def end_of_page_auto_record(page_name: str) -> None:
                     "trigger_status": "MARKET_OPEN" if market_open else "OFF_MARKET",
                 })
     elif auto_record_enabled and page_name != "App_And_Profit_Analyser":
-        # Record a page heartbeat/visit row so every visited page has a date/time audit trail
         visit_sym = f"{page_name}_VISIT"
         key = f"{bucket_ist}|{page_name}|{visit_sym}"
         if key not in existing_keys:
@@ -363,76 +479,39 @@ def end_of_page_auto_record(page_name: str) -> None:
             })
 
     if new_tracker_rows:
-        updated_df = pd.concat([tracker_df, pd.DataFrame(new_tracker_rows)], ignore_index=True)
-        _save_tracker_df(updated_df)
+        tracker_df = pd.concat([tracker_df, pd.DataFrame(new_tracker_rows)], ignore_index=True)
+        _save_tracker_df(tracker_df)
 
-    # Auto-promote actionable setups into profit_analyser_trades (respecting daily trade & loss caps)
+    trades = _load_ledger_trades()
+    ledger_changed = False
+
     if auto_record_enabled and auto_promote_ledger and candidates:
-        trades = _load_ledger_trades()
         today_str = now_ist.strftime("%Y-%m-%d")
         max_trades = int(st.session_state.get("max_trades_per_day", 4))
         daily_cap = float(st.session_state.get("daily_max_loss_rs", 5000.0))
-
-        today_active = [
-            t for t in trades
-            if str(t.get("recorded_at_ist", "")).startswith(today_str)
-            and str(t.get("status", "OPEN")).upper() != "SKIPPED"
-        ]
-
-        def _today_used_rs(items: list[dict[str, Any]]) -> float:
-            used = 0.0
-            for t in items:
-                st_u = str(t.get("status", "OPEN")).upper()
-                qty = max(_safe_int(t.get("qty"), LOT_SIZE), 1)
-                ent = _safe_float(t.get("entry"))
-                sl_v = _safe_float(t.get("sl"))
-                t1_v = _safe_float(t.get("t1"))
-                t2_v = _safe_float(t.get("t2"))
-                ex_v = _safe_float(t.get("exit_price"))
-                if st_u in ("OPEN", "AUTO_TRACKED"):
-                    used += max(0.0, (ent - sl_v) * qty)
-                elif st_u == "SL_HIT":
-                    px = ex_v if ex_v > 0 else sl_v
-                    used += max(0.0, (ent - px) * qty)
-                elif st_u == "T1_HIT":
-                    px = ex_v if ex_v > 0 else t1_v
-                    used += max(0.0, (ent - px) * qty)
-                elif st_u == "T2_HIT":
-                    px = ex_v if ex_v > 0 else t2_v
-                    used += max(0.0, (ent - px) * qty)
-                elif st_u == "TIME_EXIT":
-                    px = ex_v if ex_v > 0 else (ent * 1.05)
-                    used += max(0.0, (ent - px) * qty)
-            return round(used, 2)
-
         existing_ids = {str(t.get("trade_id", "")) for t in trades}
-        added_any = False
 
         for cand in candidates:
             if cand["entry"] <= 0 or cand["sl"] <= 0:
                 continue
-            # Only auto-promote explicit option/intraday setups (CE/PE or explicit entry/SL/T1)
-            if not (cand["opt_type"] in ("CE", "PE") or cand["t1"] > 0):
-                continue
-
             trade_id = f"AUTO_{now_ist.strftime('%Y%m%d')}_{cand['page']}_{cand['symbol']}"
             if trade_id in existing_ids:
                 continue
 
-            current_count = len([
-                t for t in trades
-                if str(t.get("recorded_at_ist", "")).startswith(today_str)
-                and str(t.get("status", "OPEN")).upper() != "SKIPPED"
-            ])
-            today_list = [
+            today_active = [
                 t for t in trades
                 if str(t.get("recorded_at_ist", "")).startswith(today_str)
                 and str(t.get("status", "OPEN")).upper() != "SKIPPED"
             ]
-            projected_risk = max(0.0, (cand["entry"] - cand["sl"]) * cand["qty"])
-            if current_count >= max_trades:
+            current_risk = sum(
+                max(0.0, (_safe_float(t.get("entry")) - _safe_float(t.get("sl"))) * max(_safe_int(t.get("qty"), LOT_SIZE), 1))
+                for t in today_active
+                if str(t.get("status", "OPEN")).upper() in ("OPEN", "AUTO_TRACKED")
+            )
+            proj_risk = max(0.0, (cand["entry"] - cand["sl"]) * cand["qty"])
+            if len(today_active) >= max_trades:
                 break
-            if (_today_used_rs(today_list) + projected_risk) > daily_cap:
+            if (current_risk + proj_risk) > daily_cap:
                 continue
 
             trades.append({
@@ -447,12 +526,24 @@ def end_of_page_auto_record(page_name: str) -> None:
                 "sl": cand["sl"],
                 "t1": cand["t1"],
                 "t2": cand["t2"],
+                "last_observed_px": cand["ltp"] or cand["entry"],
+                "max_seen_px": max(cand["ltp"], cand["entry"]),
+                "min_seen_px": min(cand["ltp"] or cand["entry"], cand["entry"]),
+                "t1_hit": False,
+                "t2_hit": False,
+                "sl_hit": False,
+                "target_status": "PENDING_TARGET",
                 "status": "AUTO_TRACKED",
                 "exit_price": None,
                 "notes": cand["notes"],
             })
             existing_ids.add(trade_id)
-            added_any = True
+            ledger_changed = True
 
-        if added_any:
-            _save_ledger_trades(trades, f"Auto-record picks from {page_name} ({bucket_ist})")
+    trades, eval_changed = evaluate_target_progress(
+        trades=trades,
+        tracker_df=tracker_df,
+        auto_close_on_target_or_sl=auto_close_targets,
+    )
+    if ledger_changed or eval_changed:
+        _save_ledger_trades(trades, f"Track target hits from {page_name} ({bucket_ist})")
