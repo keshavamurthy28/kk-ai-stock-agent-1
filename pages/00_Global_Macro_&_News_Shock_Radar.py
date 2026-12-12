@@ -192,7 +192,7 @@ def fetch_global_macro_snapshot():
 
 @st.cache_data(ttl=120)
 def fetch_nifty_options_levels() -> dict:
-    """Computes practical Nifty 50 reference levels & 50-pt strike zones for options traders."""
+    """Computes practical Nifty 50 reference levels & single primary CE/PE strikes."""
     try:
         df = yf.Ticker("^NSEI").history(period="10d", interval="1d", auto_adjust=True)
         if df is None or len(df) < 3:
@@ -204,10 +204,8 @@ def fetch_nifty_options_levels() -> dict:
         avg_range = float((df["High"] - df["Low"]).tail(5).mean())
 
         atm_strike = int(round(spot / 50.0) * 50)
-        ce_atm = atm_strike
-        ce_otm = atm_strike + 100
-        pe_atm = atm_strike
-        pe_otm = atm_strike - 100
+        ce_primary = atm_strike
+        pe_primary = atm_strike
 
         return {
             "spot": round(spot, 2),
@@ -215,10 +213,8 @@ def fetch_nifty_options_levels() -> dict:
             "prev_low": round(prev_low, 2),
             "avg_range": round(avg_range, 1),
             "atm": atm_strike,
-            "ce_atm": ce_atm,
-            "ce_otm": ce_otm,
-            "pe_atm": pe_atm,
-            "pe_otm": pe_otm,
+            "ce_primary": ce_primary,
+            "pe_primary": pe_primary,
         }
     except Exception:
         return {}
@@ -342,7 +338,7 @@ def _classify_headline(title: str) -> tuple[str, str, str]:
     if any(w in t for w in shock_words):
         return (
             "🚨 SHOCK / RISK ALERT",
-            "🔴 ⬇️ PE / PUT BIAS",
+            "🔴 ⬇️ PE / PUT HINT",
             "Watch for gap-down or sharp downside swings in Nifty options.",
         )
     if any(w in t for w in oil_words):
@@ -366,7 +362,7 @@ def _classify_headline(title: str) -> tuple[str, str, str]:
     if any(w in t for w in bull_words):
         return (
             "📈 POSITIVE CATALYST",
-            "🟢 ⬆️ CE / CALL BIAS",
+            "🟢 ⬆️ CE / CALL HINT",
             "Supports Nifty CE setups if price holds above VWAP.",
         )
     return (
@@ -586,30 +582,48 @@ with tab_macro:
         m2.metric("🏦 Nifty Bank", f"{bank_px:,.2f}", f"{bank_chg:+.2f}%")
         m3.metric("📏 Line Diff (Bank % − Nifty %)", f"{line_diff:+.2f}%", diff_status)
 
-        # Nifty 50 Options Strike & Trigger Strip
+        # Nifty 50 Options Single-Choice Decision Strip
         if opt_lvls:
-            st.markdown("#### 🎯 Nifty 50 Options Strike Zones & Key Levels")
-            o1, o2, o3, o4 = st.columns(4)
-            o1.metric("ATM Strike Zone", f"{opt_lvls['atm']} CE / PE", f"Avg Range: ~{opt_lvls['avg_range']} pts")
-            o2.metric("CE / Call Watch", f"{opt_lvls['ce_atm']} / {opt_lvls['ce_otm']} CE", f"Above {opt_lvls['prev_high']:,.2f} High")
-            o3.metric("PE / Put Watch", f"{opt_lvls['pe_atm']} / {opt_lvls['pe_otm']} PE", f"Below {opt_lvls['prev_low']:,.2f} Low")
-            vix_opt_note = "🟢 Smooth option trend" if vix_px < 15.0 else ("🔴 High IV / fast swings" if vix_px >= 17.5 else "🟡 Watch theta decay")
-            o4.metric("India VIX Filter", f"{vix_px:.2f}", vix_opt_note)
+            st.markdown("#### 🎯 Nifty 50 Options — Pick Only ONE Side")
+            o1, o2, o3 = st.columns(3)
+            o1.metric(
+                "🟢 ⬆️ ONLY IF BULLISH (CE)",
+                f"{opt_lvls['ce_primary']} CE",
+                f"Break > {opt_lvls['prev_high']:,.2f} & hold VWAP",
+            )
+            o2.metric(
+                "🔴 ⬇️ ONLY IF BEARISH (PE)",
+                f"{opt_lvls['pe_primary']} PE",
+                f"Break < {opt_lvls['prev_low']:,.2f} & below VWAP",
+            )
+            vix_opt_note = (
+                "🟢 VIX < 15 (Smooth)"
+                if vix_px < 15.0
+                else ("🔴 VIX ≥ 18 (Fast Swings)" if vix_px >= 17.5 else "🟡 VIX 15–18 (Watch Decay)")
+            )
+            o3.metric(
+                "⚡ VIX & Daily Range",
+                f"{vix_px:.2f} VIX",
+                f"{vix_opt_note} • ~{opt_lvls['avg_range']} pts",
+            )
 
             if is_green_line and line_diff >= 0:
-                st.info(
-                    f"**Options Plan (Bullish / CE Lean):** Look for **CE** setups (`{opt_lvls['ce_atm']} CE` / `{opt_lvls['ce_otm']} CE`) "
-                    f"when Nifty holds above VWAP and clears **{opt_lvls['prev_high']:,.2f}**. Avoid holding weak CE if Nifty slips back below VWAP."
+                st.success(
+                    f"**Primary Lean Today: CE (`{opt_lvls['ce_primary']} CE`)** — "
+                    f"Buy **only `{opt_lvls['ce_primary']} CE`** if Nifty holds above VWAP and clears **{opt_lvls['prev_high']:,.2f}**. "
+                    f"Drop CE if Nifty falls below VWAP; only consider **`{opt_lvls['pe_primary']} PE`** if it breaks **{opt_lvls['prev_low']:,.2f}**."
                 )
             elif (not is_green_line) and line_diff <= 0:
-                st.warning(
-                    f"**Options Plan (Bearish / PE Lean):** Look for **PE** setups (`{opt_lvls['pe_atm']} PE` / `{opt_lvls['pe_otm']} PE`) "
-                    f"on rejection below VWAP or breakdown under **{opt_lvls['prev_low']:,.2f}**. Keep strict SL due to fast option swings."
+                st.error(
+                    f"**Primary Lean Today: PE (`{opt_lvls['pe_primary']} PE`)** — "
+                    f"Buy **only `{opt_lvls['pe_primary']} PE`** if Nifty stays below VWAP and breaks **{opt_lvls['prev_low']:,.2f}**. "
+                    f"Avoid CE unless Nifty reclaims VWAP and clears **{opt_lvls['prev_high']:,.2f}**."
                 )
             else:
                 st.warning(
-                    f"**Options Plan (Mixed / Sideways Caution):** Macro & Bank-Nifty spread are mixed. "
-                    f"Expect **sideways/choppy** moves between **{opt_lvls['prev_low']:,.2f}** and **{opt_lvls['prev_high']:,.2f}**—wait for a clean VWAP/range break before buying CE or PE."
+                    f"**Current Lean: WAIT / SIDEWAYS** — "
+                    f"Signals are mixed. Do **not** take CE or PE inside **{opt_lvls['prev_low']:,.2f} – {opt_lvls['prev_high']:,.2f}**. "
+                    f"Take **only `{opt_lvls['ce_primary']} CE`** above **{opt_lvls['prev_high']:,.2f}** (above VWAP) or **only `{opt_lvls['pe_primary']} PE`** below **{opt_lvls['prev_low']:,.2f}** (below VWAP)."
                 )
 
         st.markdown("---")
