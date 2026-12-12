@@ -191,6 +191,40 @@ def fetch_global_macro_snapshot():
 
 
 @st.cache_data(ttl=120)
+def fetch_nifty_options_levels() -> dict:
+    """Computes practical Nifty 50 reference levels & 50-pt strike zones for options traders."""
+    try:
+        df = yf.Ticker("^NSEI").history(period="10d", interval="1d", auto_adjust=True)
+        if df is None or len(df) < 3:
+            return {}
+        df = df.dropna(subset=["Open", "High", "Low", "Close"])
+        spot = float(df["Close"].iloc[-1])
+        prev_high = float(df["High"].iloc[-1])
+        prev_low = float(df["Low"].iloc[-1])
+        avg_range = float((df["High"] - df["Low"]).tail(5).mean())
+
+        atm_strike = int(round(spot / 50.0) * 50)
+        ce_atm = atm_strike
+        ce_otm = atm_strike + 100
+        pe_atm = atm_strike
+        pe_otm = atm_strike - 100
+
+        return {
+            "spot": round(spot, 2),
+            "prev_high": round(prev_high, 2),
+            "prev_low": round(prev_low, 2),
+            "avg_range": round(avg_range, 1),
+            "atm": atm_strike,
+            "ce_atm": ce_atm,
+            "ce_otm": ce_otm,
+            "pe_atm": pe_atm,
+            "pe_otm": pe_otm,
+        }
+    except Exception:
+        return {}
+
+
+@st.cache_data(ttl=120)
 def scan_institutional_vs_trap_stocks(tickers: list[str]) -> pd.DataFrame:
     syms = [f"{t}.NS" for t in tickers]
     try:
@@ -308,37 +342,37 @@ def _classify_headline(title: str) -> tuple[str, str, str]:
     if any(w in t for w in shock_words):
         return (
             "🚨 SHOCK / RISK ALERT",
-            "🔴 ⬇️ NIFTY NEGATIVE",
-            "Gap-down or volatility risk in affected Nifty stocks.",
+            "🔴 ⬇️ PE / PUT BIAS",
+            "Watch for gap-down or sharp downside swings in Nifty options.",
         )
     if any(w in t for w in oil_words):
         return (
             "🛢️ CRUDE / CURRENCY",
             "🟡 ↔️ SIDEWAYS / MIXED",
-            "Check OMCs, IT, and Nifty index reaction at open.",
+            "Wait for 9:15–9:30 AM Nifty VWAP before picking CE or PE.",
         )
     if any(w in t for w in rate_words):
         return (
             "🏦 CENTRAL BANK / MACRO",
             "🟡 ↔️ SIDEWAYS / MIXED",
-            "Watch Nifty & banks for rate/liquidity reaction.",
+            "Rate cues can cause whipsaws—avoid oversized option positions.",
         )
     if any(w in t for w in flow_words):
         return (
             "💰 INSTITUTIONAL FLOW",
             "🟡 ↔️ SIDEWAYS / MIXED",
-            "Watch FII/DII flow or block-deal pressure on Nifty.",
+            "Track institutional trend strength before holding CE/PE.",
         )
     if any(w in t for w in bull_words):
         return (
             "📈 POSITIVE CATALYST",
-            "🟢 ⬆️ NIFTY POSITIVE",
-            "Supports Nifty upside if price holds above VWAP.",
+            "🟢 ⬆️ CE / CALL BIAS",
+            "Supports Nifty CE setups if price holds above VWAP.",
         )
     return (
         "📰 MARKET UPDATE",
         "🟡 ↔️ SIDEWAYS / MIXED",
-        "Wait for Nifty price action after 9:15 AM IST.",
+        "Sideways/unclear cue—protect option premiums from theta decay.",
     )
 
 
@@ -363,12 +397,12 @@ def fetch_live_market_headlines(max_per_feed: int = 5) -> pd.DataFrame:
                 seen_titles.add(clean_title.lower())
                 pub_date = (item.findtext("pubDate") or "").strip()
                 link = (item.findtext("link") or "").strip()
-                tag, india_rxn, impact_note = _classify_headline(clean_title)
+                tag, opt_hint, impact_note = _classify_headline(clean_title)
                 items.append({
                     "Impact Tag": tag,
-                    "Nifty Hint": india_rxn,
+                    "Nifty Options Hint": opt_hint,
                     "Headline": clean_title,
-                    "How It Affects Nifty": impact_note,
+                    "How It Affects Nifty Options": impact_note,
                     "Source": source_name,
                     "Published": pub_date[:25] if pub_date else "Recent",
                     "Link": link,
@@ -386,6 +420,7 @@ def fetch_live_market_headlines(max_per_feed: int = 5) -> pd.DataFrame:
 # 4. SIMPLE ONE-LINE ADVANCE SIGNAL BANNER (GREEN OR RED)
 # ---------------------------------------------------------
 macro = fetch_global_macro_snapshot()
+opt_lvls = fetch_nifty_options_levels()
 
 sp_chg = macro.get("🇺🇸 S&P 500", {}).get("chg_pct", 0.0)
 nq_chg = macro.get("💻 Nasdaq 100", {}).get("chg_pct", 0.0)
@@ -423,113 +458,196 @@ is_green_line = macro_score >= 0
 
 if is_green_line:
     st.success(
-        f"🟢 **NIFTY ADVANCE LINE: GREEN (BUY QUALITY BREAKOUTS)** | "
+        f"🟢 **NIFTY OPTIONS BIAS: GREEN (CE / CALL FAVORED ON VWAP HOLD)** | "
         f"S&P {sp_chg:+.2f}%, Nasdaq {nq_chg:+.2f}%, Crude {oil_chg:+.2f}%, USD/INR {inr_chg:+.2f}%, VIX {vix_px:.2f} → "
-        f"**Focus on Nifty longs after 9:15 AM IST & book gains at Target 1.**"
+        f"**Look for CE setups above support/VWAP; book partial profits early.**"
     )
 else:
     st.error(
-        f"🔴 **NIFTY ADVANCE LINE: RED (DEFENSIVE / SHORT BIAS)** | "
+        f"🔴 **NIFTY OPTIONS BIAS: RED (PE / PUT OR STAND-ASIDE)** | "
         f"S&P {sp_chg:+.2f}%, Nasdaq {nq_chg:+.2f}%, Crude {oil_chg:+.2f}%, USD/INR {inr_chg:+.2f}%, VIX {vix_px:.2f} → "
-        f"**Avoid chasing gap-ups; focus on weak breakdown shorts or stay small with strict SL.**"
+        f"**Avoid blind CE chasing; look for PE breakdown below support with strict SL.**"
     )
 
 
 # ---------------------------------------------------------
-# 4B. CLEAN NIFTY 50 REACTION HELPER
+# 4B. CLEAN NIFTY 50 OPTIONS REACTION HELPER
 # ---------------------------------------------------------
 def _nifty_factor_row(key: str, chg_pct: float, price: float) -> dict:
     """
-    Clean, single-purpose helper for Nifty 50 traders:
-    Color + Arrow + Nifty Hint + Expected Open (Gap Up / Gap Down / Sideways).
+    Clean factor row tailored for Nifty 50 options traders:
+    Color + Arrow + CE/PE/Sideways Hint + Open Style + Quick Note.
     """
     if key == "⚡ India VIX":
         if chg_pct <= -2.0 or price < 14.0:
             return {
-                "nifty_hint": "🟢 ⬆️ NIFTY POSITIVE",
+                "nifty_hint": "🟢 ⬆️ TREND / CE-PE OK",
                 "open_hint": "Trend / Breakout",
-                "why": "Fear cooling → smoother Nifty moves",
+                "why": "Calm VIX → cleaner directional option moves",
             }
         if chg_pct >= 5.0 or price >= 18.0:
             return {
-                "nifty_hint": "🔴 ⬇️ NIFTY CAUTION",
+                "nifty_hint": "🔴 ⬇️ HIGH IV / WHIPSAW",
                 "open_hint": "Volatile / Wide Swings",
-                "why": "Fear spiking → cut size & keep strict SL",
+                "why": "Spiking VIX → sharp premium swings & reversals",
             }
         return {
-            "nifty_hint": "🟡 ↔️ SIDEWAYS",
+            "nifty_hint": "🟡 ↔️ SIDEWAYS / THETA RISK",
             "open_hint": "Sideways / Range-Bound",
-            "why": "Steady volatility → watch VWAP",
+            "why": "Steady VIX → watch out for option time decay",
         }
 
-    # Lower is better for Nifty (Crude, USD/INR, US 10Y Yield, Dollar Index)
     if key in ["🛢️ Brent Crude ($)", "💵 USD / INR (₹)", "📈 US 10Y Yield (%)", "🌐 US Dollar Index"]:
         if chg_pct <= -0.35:
             return {
-                "nifty_hint": "🟢 ⬆️ NIFTY POSITIVE",
+                "nifty_hint": "🟢 ⬆️ CE / CALL HINT",
                 "open_hint": "Gap Up Hint",
-                "why": "Falling pressure helps Nifty margins & flows",
+                "why": "Lower cost/yield/USD → supports Nifty upside",
             }
         if chg_pct >= 0.50:
             return {
-                "nifty_hint": "🔴 ⬇️ NIFTY NEGATIVE",
+                "nifty_hint": "🔴 ⬇️ PE / PUT HINT",
                 "open_hint": "Gap Down Hint",
-                "why": "Rising cost/yield/USD weighs on Nifty",
+                "why": "Higher cost/yield/USD → pressure on Nifty",
             }
         return {
             "nifty_hint": "🟡 ↔️ SIDEWAYS",
             "open_hint": "Sideways Open",
-            "why": "Flat move → wait for 9:15–9:30 AM",
+            "why": "Flat cue → wait for 9:15–9:30 AM confirmation",
         }
 
-    # Gold: sharp rise = risk-off fear; soft dip = risk-on rotation
     if key == "🥇 Gold ($)":
         if chg_pct >= 1.0:
             return {
-                "nifty_hint": "🔴 ⬇️ NIFTY CAUTION",
+                "nifty_hint": "🔴 ⬇️ PE / DEFENSIVE HINT",
                 "open_hint": "Gap Down / Cautious",
-                "why": "Safe-haven rush → defensive mood",
+                "why": "Safe-haven jump → risk-off caution for CE",
             }
         if chg_pct <= -0.25:
             return {
-                "nifty_hint": "🟢 ⬆️ NIFTY POSITIVE",
+                "nifty_hint": "🟢 ⬆️ CE / RISK-ON HINT",
                 "open_hint": "Gap Up Hint",
-                "why": "Safe-haven cooling → supports equities",
+                "why": "Safe-haven dip → supports equity risk appetite",
             }
         return {
             "nifty_hint": "🟡 ↔️ SIDEWAYS",
             "open_hint": "Sideways Open",
-            "why": "Gold flat → no strong shock signal",
+            "why": "Gold steady → neutral option cue",
         }
 
-    # Direct US cues (S&P 500, Nasdaq 100, Dow Jones)
     if chg_pct >= 0.35:
         return {
-            "nifty_hint": "🟢 ⬆️ NIFTY POSITIVE",
+            "nifty_hint": "🟢 ⬆️ CE / CALL HINT",
             "open_hint": "Gap Up Hint",
-            "why": "US green → supports positive Nifty open",
+            "why": "US green → supports bullish Nifty open",
         }
     if chg_pct <= -0.45:
         return {
-            "nifty_hint": "🔴 ⬇️ NIFTY NEGATIVE",
+            "nifty_hint": "🔴 ⬇️ PE / PUT HINT",
             "open_hint": "Gap Down Hint",
-            "why": "US red → gap-down / IT & Nifty drag",
+            "why": "US red → gap-down / bearish Nifty pressure",
         }
     return {
         "nifty_hint": "🟡 ↔️ SIDEWAYS",
         "open_hint": "Sideways Open",
-        "why": "Mild US move → let Nifty set direction",
+        "why": "Mild US move → let Nifty price set CE/PE side",
     }
 
 
 # ---------------------------------------------------------
-# 5. TABBED VIEW: TOP INSTITUTIONAL PICKS | NIFTY 50 & MACRO | NEWS WIRE
+# 5. TABBED VIEW: NIFTY 50 OPTIONS & MACRO | TOP INSTITUTIONAL PICKS | NEWS WIRE
 # ---------------------------------------------------------
-tab_picks, tab_macro, tab_news = st.tabs([
+tab_macro, tab_picks, tab_news = st.tabs([
+    "📊 Nifty 50 Options & Macro",
     "🎯 Top Institutional Picks & Trap Filter",
-    "📊 Nifty 50 & Macro Signals",
     "📰 Live Breaking News & Shock Wire",
 ])
+
+with tab_macro:
+    st.subheader("📊 Nifty 50 Options Playbook & Line Difference")
+    if not macro:
+        st.warning("⚠️ Live market quotes temporarily unavailable.")
+    else:
+        nifty_px = macro.get("🇮🇳 Nifty 50", {}).get("price", 0.0)
+        nifty_chg = macro.get("🇮🇳 Nifty 50", {}).get("chg_pct", 0.0)
+        bank_px = macro.get("🏦 Nifty Bank", {}).get("price", 0.0)
+        bank_chg = macro.get("🏦 Nifty Bank", {}).get("chg_pct", 0.0)
+        line_diff = bank_chg - nifty_chg
+
+        if line_diff >= 0.25:
+            diff_status = f"🟢 ⬆️ Bank Leading ({line_diff:+.2f}%) → Supports Nifty CE"
+        elif line_diff <= -0.25:
+            diff_status = f"🔴 ⬇️ Bank Dragging ({line_diff:+.2f}%) → Watch Nifty PE"
+        else:
+            diff_status = f"🟡 ↔️ Sideways Spread ({line_diff:+.2f}%) → Range / Chop Watch"
+
+        m1, m2, m3 = st.columns(3)
+        m1.metric("🇮🇳 Nifty 50 Spot", f"{nifty_px:,.2f}", f"{nifty_chg:+.2f}%")
+        m2.metric("🏦 Nifty Bank", f"{bank_px:,.2f}", f"{bank_chg:+.2f}%")
+        m3.metric("📏 Line Diff (Bank % − Nifty %)", f"{line_diff:+.2f}%", diff_status)
+
+        # Nifty 50 Options Strike & Trigger Strip
+        if opt_lvls:
+            st.markdown("#### 🎯 Nifty 50 Options Strike Zones & Key Levels")
+            o1, o2, o3, o4 = st.columns(4)
+            o1.metric("ATM Strike Zone", f"{opt_lvls['atm']} CE / PE", f"Avg Range: ~{opt_lvls['avg_range']} pts")
+            o2.metric("CE / Call Watch", f"{opt_lvls['ce_atm']} / {opt_lvls['ce_otm']} CE", f"Above {opt_lvls['prev_high']:,.2f} High")
+            o3.metric("PE / Put Watch", f"{opt_lvls['pe_atm']} / {opt_lvls['pe_otm']} PE", f"Below {opt_lvls['prev_low']:,.2f} Low")
+            vix_opt_note = "🟢 Smooth option trend" if vix_px < 15.0 else ("🔴 High IV / fast swings" if vix_px >= 17.5 else "🟡 Watch theta decay")
+            o4.metric("India VIX Filter", f"{vix_px:.2f}", vix_opt_note)
+
+            if is_green_line and line_diff >= 0:
+                st.info(
+                    f"**Options Plan (Bullish / CE Lean):** Look for **CE** setups (`{opt_lvls['ce_atm']} CE` / `{opt_lvls['ce_otm']} CE`) "
+                    f"when Nifty holds above VWAP and clears **{opt_lvls['prev_high']:,.2f}**. Avoid holding weak CE if Nifty slips back below VWAP."
+                )
+            elif (not is_green_line) and line_diff <= 0:
+                st.warning(
+                    f"**Options Plan (Bearish / PE Lean):** Look for **PE** setups (`{opt_lvls['pe_atm']} PE` / `{opt_lvls['pe_otm']} PE`) "
+                    f"on rejection below VWAP or breakdown under **{opt_lvls['prev_low']:,.2f}**. Keep strict SL due to fast option swings."
+                )
+            else:
+                st.warning(
+                    f"**Options Plan (Mixed / Sideways Caution):** Macro & Bank-Nifty spread are mixed. "
+                    f"Expect **sideways/choppy** moves between **{opt_lvls['prev_low']:,.2f}** and **{opt_lvls['prev_high']:,.2f}**—wait for a clean VWAP/range break before buying CE or PE."
+                )
+
+        st.markdown("---")
+        st.markdown("#### 🚦 Macro Factors → Nifty 50 Options Hint & Open Style")
+
+        other_keys = [
+            "🇺🇸 S&P 500",
+            "💻 Nasdaq 100",
+            "🏛️ Dow Jones",
+            "🛢️ Brent Crude ($)",
+            "🥇 Gold ($)",
+            "💵 USD / INR (₹)",
+            "📈 US 10Y Yield (%)",
+            "🌐 US Dollar Index",
+            "⚡ India VIX",
+        ]
+
+        table_rows = []
+        for key in other_keys:
+            if key not in macro:
+                continue
+            px = macro[key]["price"]
+            chg = macro[key]["chg_pct"]
+            info = _nifty_factor_row(key, chg, px)
+            table_rows.append({
+                "Factor": f"{key} — {px:,.2f} ({chg:+.2f}%)",
+                "Nifty Options Hint": info["nifty_hint"],
+                "Open Hint": info["open_hint"],
+                "Quick Note": info["why"],
+            })
+
+        if table_rows:
+            st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
+
+        st.caption(
+            "**🟢 ⬆️** = CE / positive hint | **🔴 ⬇️** = PE / caution hint | "
+            "**🟡 ↔️** = Sideways / theta-caution hint. Confirm after 9:15 AM IST with strict SL."
+        )
 
 with tab_picks:
     st.subheader("🎯 High-Liquidity Institutional Picks (Filtered Against Pump-and-Dump Traps)")
@@ -662,66 +780,6 @@ with tab_picks:
                 hide_index=True,
             )
 
-with tab_macro:
-    st.subheader("📊 Nifty 50 Focus & Clean Macro Signal Table")
-    if not macro:
-        st.warning("⚠️ Live market quotes temporarily unavailable.")
-    else:
-        nifty_px = macro.get("🇮🇳 Nifty 50", {}).get("price", 0.0)
-        nifty_chg = macro.get("🇮🇳 Nifty 50", {}).get("chg_pct", 0.0)
-        bank_px = macro.get("🏦 Nifty Bank", {}).get("price", 0.0)
-        bank_chg = macro.get("🏦 Nifty Bank", {}).get("chg_pct", 0.0)
-        line_diff = bank_chg - nifty_chg
-
-        if line_diff >= 0.25:
-            diff_status = f"🟢 ⬆️ Bank Leading Nifty ({line_diff:+.2f}%)"
-        elif line_diff <= -0.25:
-            diff_status = f"🔴 ⬇️ Bank Dragging Nifty ({line_diff:+.2f}%)"
-        else:
-            diff_status = f"🟡 ↔️ Sideways Spread ({line_diff:+.2f}%)"
-
-        m1, m2, m3 = st.columns(3)
-        m1.metric("🇮🇳 Nifty 50 (Main)", f"{nifty_px:,.2f}", f"{nifty_chg:+.2f}%")
-        m2.metric("🏦 Nifty Bank", f"{bank_px:,.2f}", f"{bank_chg:+.2f}%")
-        m3.metric("📏 Line Diff (Bank % − Nifty %)", f"{line_diff:+.2f}%", diff_status)
-
-        st.markdown("---")
-        st.markdown("#### 🚦 Factors → Nifty 50 Hint & Open Style")
-
-        other_keys = [
-            "🇺🇸 S&P 500",
-            "💻 Nasdaq 100",
-            "🏛️ Dow Jones",
-            "🛢️ Brent Crude ($)",
-            "🥇 Gold ($)",
-            "💵 USD / INR (₹)",
-            "📈 US 10Y Yield (%)",
-            "🌐 US Dollar Index",
-            "⚡ India VIX",
-        ]
-
-        table_rows = []
-        for key in other_keys:
-            if key not in macro:
-                continue
-            px = macro[key]["price"]
-            chg = macro[key]["chg_pct"]
-            info = _nifty_factor_row(key, chg, px)
-            table_rows.append({
-                "Factor": f"{key} — {px:,.2f} ({chg:+.2f}%)",
-                "Nifty 50 Hint": info["nifty_hint"],
-                "Open Hint": info["open_hint"],
-                "Quick Note": info["why"],
-            })
-
-        if table_rows:
-            st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
-
-        st.caption(
-            "**🟢 ⬆️** = Nifty positive hint | **🔴 ⬇️** = Nifty negative/cautious hint | "
-            "**🟡 ↔️** = Sideways/neutral hint. Confirm with Nifty VWAP after 9:15 AM IST."
-        )
-
 with tab_news:
     st.subheader("📰 Live Global & Indian Market News Wire")
     df_news = fetch_live_market_headlines(max_per_feed=5)
@@ -736,7 +794,7 @@ with tab_news:
             else df_news[df_news["Impact Tag"] == chosen_tag].reset_index(drop=True)
         )
         st.dataframe(
-            news_view[["Impact Tag", "Nifty Hint", "Headline", "How It Affects Nifty", "Source", "Published"]],
+            news_view[["Impact Tag", "Nifty Options Hint", "Headline", "How It Affects Nifty Options", "Source", "Published"]],
             use_container_width=True,
             hide_index=True,
         )
