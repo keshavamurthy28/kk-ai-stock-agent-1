@@ -308,37 +308,37 @@ def _classify_headline(title: str) -> tuple[str, str, str]:
     if any(w in t for w in shock_words):
         return (
             "🚨 SHOCK / RISK ALERT",
-            "🔴 ⬇️ INDIA NEGATIVE",
-            "Watch for sudden volatility, gap-downs, or stop-loss sweeps in affected stocks.",
+            "🔴 ⬇️ NIFTY NEGATIVE",
+            "Gap-down or volatility risk in affected Nifty stocks.",
         )
     if any(w in t for w in oil_words):
         return (
             "🛢️ CRUDE / CURRENCY",
-            "🟡 ↔️ WATCH SECTOR SPLIT",
-            "Impacts OMCs, aviation, paints, chemicals (crude) or IT/pharma/FII flows (Rupee).",
+            "🟡 ↔️ SIDEWAYS / MIXED",
+            "Check OMCs, IT, and Nifty index reaction at open.",
         )
     if any(w in t for w in rate_words):
         return (
             "🏦 CENTRAL BANK / MACRO",
-            "🟡 ↔️ RATE / LIQUIDITY CUE",
-            "Moves Banks, NBFCs, Realty, Auto, and global risk appetite.",
+            "🟡 ↔️ SIDEWAYS / MIXED",
+            "Watch Nifty & banks for rate/liquidity reaction.",
         )
     if any(w in t for w in flow_words):
         return (
             "💰 INSTITUTIONAL FLOW",
-            "🟡 ↔️ FLOW / BLOCK WATCH",
-            "Signals heavy FII/DII buying or block-deal supply/demand overhang.",
+            "🟡 ↔️ SIDEWAYS / MIXED",
+            "Watch FII/DII flow or block-deal pressure on Nifty.",
         )
     if any(w in t for w in bull_words):
         return (
             "📈 POSITIVE CATALYST",
-            "🟢 ⬆️ INDIA POSITIVE",
-            "Supports momentum continuation if confirmed by price above VWAP & RVOL.",
+            "🟢 ⬆️ NIFTY POSITIVE",
+            "Supports Nifty upside if price holds above VWAP.",
         )
     return (
         "📰 MARKET UPDATE",
-        "🟡 ↔️ SIDEWAYS / NEUTRAL",
-        "Monitor sector reaction during active NSE hours (9:15 AM – 3:30 PM IST).",
+        "🟡 ↔️ SIDEWAYS / MIXED",
+        "Wait for Nifty price action after 9:15 AM IST.",
     )
 
 
@@ -366,9 +366,9 @@ def fetch_live_market_headlines(max_per_feed: int = 5) -> pd.DataFrame:
                 tag, india_rxn, impact_note = _classify_headline(clean_title)
                 items.append({
                     "Impact Tag": tag,
-                    "India Reaction": india_rxn,
+                    "Nifty Hint": india_rxn,
                     "Headline": clean_title,
-                    "How It Affects Market": impact_note,
+                    "How It Affects Nifty": impact_note,
                     "Source": source_name,
                     "Published": pub_date[:25] if pub_date else "Recent",
                     "Link": link,
@@ -423,123 +423,111 @@ is_green_line = macro_score >= 0
 
 if is_green_line:
     st.success(
-        f"🟢 **SIMPLE ADVANCE LINE: GREEN (INSTITUTIONAL RISK APPETITE EXPANDING — BUY QUALITY BREAKOUTS)** | "
-        f"US S&P {sp_chg:+.2f}%, Nasdaq {nq_chg:+.2f}%, Crude {oil_chg:+.2f}%, USD/INR {inr_chg:+.2f}%, India VIX {vix_px:.2f} → "
-        f"**Focus on Institutional Longs after 9:15 AM IST & book gains at Target 1.**"
+        f"🟢 **NIFTY ADVANCE LINE: GREEN (BUY QUALITY BREAKOUTS)** | "
+        f"S&P {sp_chg:+.2f}%, Nasdaq {nq_chg:+.2f}%, Crude {oil_chg:+.2f}%, USD/INR {inr_chg:+.2f}%, VIX {vix_px:.2f} → "
+        f"**Focus on Nifty longs after 9:15 AM IST & book gains at Target 1.**"
     )
 else:
     st.error(
-        f"🔴 **SIMPLE ADVANCE LINE: RED (INSTITUTIONAL RISK APPETITE SHRINKING — DEFENSIVE / SHORT BIAS)** | "
-        f"US S&P {sp_chg:+.2f}%, Nasdaq {nq_chg:+.2f}%, Crude {oil_chg:+.2f}%, USD/INR {inr_chg:+.2f}%, India VIX {vix_px:.2f} → "
-        f"**Avoid chasing gap-ups; focus on Weak Breakdown Shorts or stay small with strict Stop-Loss.**"
+        f"🔴 **NIFTY ADVANCE LINE: RED (DEFENSIVE / SHORT BIAS)** | "
+        f"S&P {sp_chg:+.2f}%, Nasdaq {nq_chg:+.2f}%, Crude {oil_chg:+.2f}%, USD/INR {inr_chg:+.2f}%, VIX {vix_px:.2f} → "
+        f"**Avoid chasing gap-ups; focus on weak breakdown shorts or stay small with strict SL.**"
     )
 
 
 # ---------------------------------------------------------
-# 4B. INDIA REACTION HELPER (COLOR + ARROW + OPEN HINT)
+# 4B. CLEAN NIFTY 50 REACTION HELPER
 # ---------------------------------------------------------
-def _indian_market_reaction(key: str, chg_pct: float, price: float) -> dict:
+def _nifty_factor_row(key: str, chg_pct: float, price: float) -> dict:
     """
-    Returns visual color + arrow + Indian market positive/negative hint
-    and expected open style (Gap Up / Gap Down / Sideways).
+    Clean, single-purpose helper for Nifty 50 traders:
+    Color + Arrow + Nifty Hint + Expected Open (Gap Up / Gap Down / Sideways).
     """
     if key == "⚡ India VIX":
         if chg_pct <= -2.0 or price < 14.0:
             return {
-                "badge": "🟢 ⬆️ INDIA POSITIVE",
-                "open_hint": "Trend / Breakout Friendly",
-                "tone": "green",
-                "note": "Fear cooling → smoother trends",
+                "nifty_hint": "🟢 ⬆️ NIFTY POSITIVE",
+                "open_hint": "Trend / Breakout",
+                "why": "Fear cooling → smoother Nifty moves",
             }
-        elif chg_pct >= 5.0 or price >= 18.0:
+        if chg_pct >= 5.0 or price >= 18.0:
             return {
-                "badge": "🔴 ⬇️ INDIA CAUTION",
-                "open_hint": "Wide Swings / Volatile",
-                "tone": "red",
-                "note": "Fear spiking → reduce size & widen SL",
+                "nifty_hint": "🔴 ⬇️ NIFTY CAUTION",
+                "open_hint": "Volatile / Wide Swings",
+                "why": "Fear spiking → cut size & keep strict SL",
             }
         return {
-            "badge": "🟡 ↔️ SIDEWAYS / MIXED",
+            "nifty_hint": "🟡 ↔️ SIDEWAYS",
             "open_hint": "Sideways / Range-Bound",
-            "tone": "yellow",
-            "note": "Steady volatility → watch VWAP",
+            "why": "Steady volatility → watch VWAP",
         }
 
-    # Inverse-to-India factors: falling price = positive for India
+    # Lower is better for Nifty (Crude, USD/INR, US 10Y Yield, Dollar Index)
     if key in ["🛢️ Brent Crude ($)", "💵 USD / INR (₹)", "📈 US 10Y Yield (%)", "🌐 US Dollar Index"]:
         if chg_pct <= -0.35:
             return {
-                "badge": "🟢 ⬆️ INDIA POSITIVE",
-                "open_hint": "Gap Up / Bullish Bias",
-                "tone": "green",
-                "note": "Falling pressure helps Indian margins/flows",
+                "nifty_hint": "🟢 ⬆️ NIFTY POSITIVE",
+                "open_hint": "Gap Up Hint",
+                "why": "Falling pressure helps Nifty margins & flows",
             }
-        elif chg_pct >= 0.50:
+        if chg_pct >= 0.50:
             return {
-                "badge": "🔴 ⬇️ INDIA NEGATIVE",
-                "open_hint": "Gap Down / Bearish Bias",
-                "tone": "red",
-                "note": "Rising cost/yield/USD hurts Indian sentiment",
+                "nifty_hint": "🔴 ⬇️ NIFTY NEGATIVE",
+                "open_hint": "Gap Down Hint",
+                "why": "Rising cost/yield/USD weighs on Nifty",
             }
         return {
-            "badge": "🟡 ↔️ SIDEWAYS / FLAT",
+            "nifty_hint": "🟡 ↔️ SIDEWAYS",
             "open_hint": "Sideways Open",
-            "tone": "yellow",
-            "note": "Flat cue → wait for 9:15–9:30 AM price action",
+            "why": "Flat move → wait for 9:15–9:30 AM",
         }
 
-    # Safe-haven Gold: sharp spike often signals fear/risk-off; gentle dip/flat is neutral-to-positive
+    # Gold: sharp rise = risk-off fear; soft dip = risk-on rotation
     if key == "🥇 Gold ($)":
         if chg_pct >= 1.0:
             return {
-                "badge": "🔴 ⬇️ DEFENSIVE / RISK-OFF",
+                "nifty_hint": "🔴 ⬇️ NIFTY CAUTION",
                 "open_hint": "Gap Down / Cautious",
-                "tone": "red",
-                "note": "Safe-haven rush → watch for risk-off mood",
+                "why": "Safe-haven rush → defensive mood",
             }
-        elif chg_pct <= -0.25:
+        if chg_pct <= -0.25:
             return {
-                "badge": "🟢 ⬆️ RISK-ON ROTATION",
-                "open_hint": "Gap Up / Steady Bias",
-                "tone": "green",
-                "note": "Safe-haven easing → supports equities",
+                "nifty_hint": "🟢 ⬆️ NIFTY POSITIVE",
+                "open_hint": "Gap Up Hint",
+                "why": "Safe-haven cooling → supports equities",
             }
         return {
-            "badge": "🟡 ↔️ SIDEWAYS / NEUTRAL",
-            "open_hint": "Sideways / Mixed",
-            "tone": "yellow",
-            "note": "Gold steady → no strong shock signal",
+            "nifty_hint": "🟡 ↔️ SIDEWAYS",
+            "open_hint": "Sideways Open",
+            "why": "Gold flat → no strong shock signal",
         }
 
     # Direct US cues (S&P 500, Nasdaq 100, Dow Jones)
     if chg_pct >= 0.35:
         return {
-            "badge": "🟢 ⬆️ INDIA POSITIVE",
+            "nifty_hint": "🟢 ⬆️ NIFTY POSITIVE",
             "open_hint": "Gap Up Hint",
-            "tone": "green",
-            "note": "Overnight green cue → supports positive open",
+            "why": "US green → supports positive Nifty open",
         }
-    elif chg_pct <= -0.45:
+    if chg_pct <= -0.45:
         return {
-            "badge": "🔴 ⬇️ INDIA NEGATIVE",
+            "nifty_hint": "🔴 ⬇️ NIFTY NEGATIVE",
             "open_hint": "Gap Down Hint",
-            "tone": "red",
-            "note": "Overnight red cue → gap-down / IT & beta pressure",
+            "why": "US red → gap-down / IT & Nifty drag",
         }
     return {
-        "badge": "🟡 ↔️ SIDEWAYS / FLAT",
-        "open_hint": "Flat / Sideways Open",
-        "tone": "yellow",
-        "note": "Mild US move → let NSE open set direction",
+        "nifty_hint": "🟡 ↔️ SIDEWAYS",
+        "open_hint": "Sideways Open",
+        "why": "Mild US move → let Nifty set direction",
     }
 
 
 # ---------------------------------------------------------
-# 5. TABBED VIEW: TOP INSTITUTIONAL PICKS & ANTI-PUMP-DUMP | MACRO DETAILS | NEWS WIRE
+# 5. TABBED VIEW: TOP INSTITUTIONAL PICKS | NIFTY 50 & MACRO | NEWS WIRE
 # ---------------------------------------------------------
 tab_picks, tab_macro, tab_news = st.tabs([
     "🎯 Top Institutional Picks & Trap Filter",
-    "📊 Global Macro Details (US, Crude, INR, VIX)",
+    "📊 Nifty 50 & Macro Signals",
     "📰 Live Breaking News & Shock Wire",
 ])
 
@@ -675,52 +663,31 @@ with tab_picks:
             )
 
 with tab_macro:
-    st.subheader("📊 Global Cues & India Pulse (Line Difference, Color + Arrow & Open Hint)")
+    st.subheader("📊 Nifty 50 Focus & Clean Macro Signal Table")
     if not macro:
-        st.warning("⚠️ Live global quotes temporarily unavailable.")
+        st.warning("⚠️ Live market quotes temporarily unavailable.")
     else:
+        nifty_px = macro.get("🇮🇳 Nifty 50", {}).get("price", 0.0)
         nifty_chg = macro.get("🇮🇳 Nifty 50", {}).get("chg_pct", 0.0)
+        bank_px = macro.get("🏦 Nifty Bank", {}).get("price", 0.0)
         bank_chg = macro.get("🏦 Nifty Bank", {}).get("chg_pct", 0.0)
         line_diff = bank_chg - nifty_chg
 
-        # 1. TOP LINE DIFFERENCE: NIFTY 50 vs NIFTY BANK
-        st.markdown("### 📏 Top Index Line Difference: Nifty 50 vs. Nifty Bank")
-        c_idx1, c_idx2, c_idx3 = st.columns(3)
-
-        if "🇮🇳 Nifty 50" in macro:
-            c_idx1.metric(
-                "🇮🇳 Nifty 50",
-                f"{macro['🇮🇳 Nifty 50']['price']:,.2f}",
-                f"{nifty_chg:+.2f}%",
-            )
-        if "🏦 Nifty Bank" in macro:
-            c_idx2.metric(
-                "🏦 Nifty Bank",
-                f"{macro['🏦 Nifty Bank']['price']:,.2f}",
-                f"{bank_chg:+.2f}%",
-            )
-
         if line_diff >= 0.25:
-            diff_label = f"🟢 ⬆️ BANK LEADING ({line_diff:+.2f}%)"
-            diff_hint = "Bank Nifty outperforming Nifty 50 → Financials driving strength"
+            diff_status = f"🟢 ⬆️ Bank Leading Nifty ({line_diff:+.2f}%)"
         elif line_diff <= -0.25:
-            diff_label = f"🔴 ⬇️ BANK LAGGING ({line_diff:+.2f}%)"
-            diff_hint = "Nifty 50 outperforming Bank Nifty → Non-bank sectors leading"
+            diff_status = f"🔴 ⬇️ Bank Dragging Nifty ({line_diff:+.2f}%)"
         else:
-            diff_label = f"🟡 ↔️ ALIGNED / SIDEWAYS SPREAD ({line_diff:+.2f}%)"
-            diff_hint = "Nifty 50 & Bank Nifty moving together → watch breakout direction"
+            diff_status = f"🟡 ↔️ Sideways Spread ({line_diff:+.2f}%)"
 
-        c_idx3.metric(
-            "📐 Line Diff (Bank % − Nifty %)",
-            f"{line_diff:+.2f}%",
-            diff_label,
-        )
-        st.caption(f"**Spread Read:** {diff_hint}")
+        m1, m2, m3 = st.columns(3)
+        m1.metric("🇮🇳 Nifty 50 (Main)", f"{nifty_px:,.2f}", f"{nifty_chg:+.2f}%")
+        m2.metric("🏦 Nifty Bank", f"{bank_px:,.2f}", f"{bank_chg:+.2f}%")
+        m3.metric("📏 Line Diff (Bank % − Nifty %)", f"{line_diff:+.2f}%", diff_status)
 
         st.markdown("---")
+        st.markdown("#### 🚦 Factors → Nifty 50 Hint & Open Style")
 
-        # 2. COLOR + ARROW MATRIX FOR ALL OTHER FACTORS
-        st.markdown("### 🚦 Other Macro Factors — Color + Arrow Indian Market Reaction & Open Hint")
         other_keys = [
             "🇺🇸 S&P 500",
             "💻 Nasdaq 100",
@@ -733,42 +700,26 @@ with tab_macro:
             "⚡ India VIX",
         ]
 
-        cols_per_row = 3
-        for start in range(0, len(other_keys), cols_per_row):
-            row_keys = other_keys[start : start + cols_per_row]
-            row_cols = st.columns(cols_per_row)
-            for idx, key in enumerate(row_keys):
-                if key not in macro:
-                    continue
-                px = macro[key]["price"]
-                chg = macro[key]["chg_pct"]
-                rxn = _indian_market_reaction(key, chg, px)
+        table_rows = []
+        for key in other_keys:
+            if key not in macro:
+                continue
+            px = macro[key]["price"]
+            chg = macro[key]["chg_pct"]
+            info = _nifty_factor_row(key, chg, px)
+            table_rows.append({
+                "Factor": f"{key} — {px:,.2f} ({chg:+.2f}%)",
+                "Nifty 50 Hint": info["nifty_hint"],
+                "Open Hint": info["open_hint"],
+                "Quick Note": info["why"],
+            })
 
-                with row_cols[idx]:
-                    if rxn["tone"] == "green":
-                        st.success(
-                            f"**{key}** — `{px:,.2f}` (**{chg:+.2f}%**)\n\n"
-                            f"**{rxn['badge']}** | **Open:** *{rxn['open_hint']}*\n\n"
-                            f"{rxn['note']}"
-                        )
-                    elif rxn["tone"] == "red":
-                        st.error(
-                            f"**{key}** — `{px:,.2f}` (**{chg:+.2f}%**)\n\n"
-                            f"**{rxn['badge']}** | **Open:** *{rxn['open_hint']}*\n\n"
-                            f"{rxn['note']}"
-                        )
-                    else:
-                        st.warning(
-                            f"**{key}** — `{px:,.2f}` (**{chg:+.2f}%**)\n\n"
-                            f"**{rxn['badge']}** | **Open:** *{rxn['open_hint']}*\n\n"
-                            f"{rxn['note']}"
-                        )
+        if table_rows:
+            st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
 
-        st.markdown("---")
         st.caption(
-            "Legend: **🟢 ⬆️** = Positive hint for Indian market | "
-            "**🔴 ⬇️** = Negative / cautious hint for Indian market | "
-            "**🟡 ↔️** = Sideways / neutral cue. Always confirm after 9:15 AM IST with VWAP & price structure."
+            "**🟢 ⬆️** = Nifty positive hint | **🔴 ⬇️** = Nifty negative/cautious hint | "
+            "**🟡 ↔️** = Sideways/neutral hint. Confirm with Nifty VWAP after 9:15 AM IST."
         )
 
 with tab_news:
@@ -785,7 +736,7 @@ with tab_news:
             else df_news[df_news["Impact Tag"] == chosen_tag].reset_index(drop=True)
         )
         st.dataframe(
-            news_view[["Impact Tag", "India Reaction", "Headline", "How It Affects Market", "Source", "Published"]],
+            news_view[["Impact Tag", "Nifty Hint", "Headline", "How It Affects Nifty", "Source", "Published"]],
             use_container_width=True,
             hide_index=True,
         )
