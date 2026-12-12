@@ -467,86 +467,98 @@ else:
 
 
 # ---------------------------------------------------------
-# 4B. CLEAN NIFTY 50 OPTIONS REACTION HELPER
+# 4B. 3-LANE WEIGHTAGE HELPER (UP / SIDEWAYS / DOWN)
 # ---------------------------------------------------------
-def _nifty_factor_row(key: str, chg_pct: float, price: float) -> dict:
+def _classify_nifty_lane(key: str, chg_pct: float, price: float) -> dict:
     """
-    Clean factor row tailored for Nifty 50 options traders:
-    Color + Arrow + CE/PE/Sideways Hint + Open Style + Quick Note.
+    Sorts each factor into one of three lanes for Nifty 50 weightage:
+    - lane: 'up' (Green), 'sideways' (Yellow), or 'down' (Red)
     """
     if key == "⚡ India VIX":
         if chg_pct <= -2.0 or price < 14.0:
             return {
-                "nifty_hint": "🟢 ⬆️ TREND / CE-PE OK",
+                "lane": "up",
+                "tag": "🟢 ⬆️ TREND / CE-PE OK",
                 "open_hint": "Trend / Breakout",
-                "why": "Calm VIX → cleaner directional option moves",
+                "why": "Calm VIX → cleaner directional moves",
             }
         if chg_pct >= 5.0 or price >= 18.0:
             return {
-                "nifty_hint": "🔴 ⬇️ HIGH IV / WHIPSAW",
+                "lane": "down",
+                "tag": "🔴 ⬇️ HIGH IV / CAUTION",
                 "open_hint": "Volatile / Wide Swings",
-                "why": "Spiking VIX → sharp premium swings & reversals",
+                "why": "Spiking VIX → fast reversals & SL risk",
             }
         return {
-            "nifty_hint": "🟡 ↔️ SIDEWAYS / THETA RISK",
+            "lane": "sideways",
+            "tag": "🟡 ↔️ SIDEWAYS / THETA",
             "open_hint": "Sideways / Range-Bound",
-            "why": "Steady VIX → watch out for option time decay",
+            "why": "Steady VIX → watch time decay",
         }
 
     if key in ["🛢️ Brent Crude ($)", "💵 USD / INR (₹)", "📈 US 10Y Yield (%)", "🌐 US Dollar Index"]:
         if chg_pct <= -0.35:
             return {
-                "nifty_hint": "🟢 ⬆️ CE / CALL HINT",
+                "lane": "up",
+                "tag": "🟢 ⬆️ CE / UP HINT",
                 "open_hint": "Gap Up Hint",
-                "why": "Lower cost/yield/USD → supports Nifty upside",
+                "why": "Lower cost/yield/USD → helps Nifty",
             }
         if chg_pct >= 0.50:
             return {
-                "nifty_hint": "🔴 ⬇️ PE / PUT HINT",
+                "lane": "down",
+                "tag": "🔴 ⬇️ PE / DOWN HINT",
                 "open_hint": "Gap Down Hint",
-                "why": "Higher cost/yield/USD → pressure on Nifty",
+                "why": "Higher cost/yield/USD → drags Nifty",
             }
         return {
-            "nifty_hint": "🟡 ↔️ SIDEWAYS",
+            "lane": "sideways",
+            "tag": "🟡 ↔️ SIDEWAYS",
             "open_hint": "Sideways Open",
-            "why": "Flat cue → wait for 9:15–9:30 AM confirmation",
+            "why": "Flat cue → wait for 9:15–9:30 AM",
         }
 
     if key == "🥇 Gold ($)":
         if chg_pct >= 1.0:
             return {
-                "nifty_hint": "🔴 ⬇️ PE / DEFENSIVE HINT",
+                "lane": "down",
+                "tag": "🔴 ⬇️ PE / DEFENSIVE",
                 "open_hint": "Gap Down / Cautious",
-                "why": "Safe-haven jump → risk-off caution for CE",
+                "why": "Safe-haven rush → risk-off caution",
             }
         if chg_pct <= -0.25:
             return {
-                "nifty_hint": "🟢 ⬆️ CE / RISK-ON HINT",
+                "lane": "up",
+                "tag": "🟢 ⬆️ CE / RISK-ON",
                 "open_hint": "Gap Up Hint",
-                "why": "Safe-haven dip → supports equity risk appetite",
+                "why": "Safe-haven dip → supports equities",
             }
         return {
-            "nifty_hint": "🟡 ↔️ SIDEWAYS",
+            "lane": "sideways",
+            "tag": "🟡 ↔️ SIDEWAYS",
             "open_hint": "Sideways Open",
             "why": "Gold steady → neutral option cue",
         }
 
     if chg_pct >= 0.35:
         return {
-            "nifty_hint": "🟢 ⬆️ CE / CALL HINT",
+            "lane": "up",
+            "tag": "🟢 ⬆️ CE / UP HINT",
             "open_hint": "Gap Up Hint",
-            "why": "US green → supports bullish Nifty open",
+            "why": "US green → supports Nifty upside",
         }
     if chg_pct <= -0.45:
         return {
-            "nifty_hint": "🔴 ⬇️ PE / PUT HINT",
+            "lane": "down",
+            "tag": "🔴 ⬇️ PE / DOWN HINT",
             "open_hint": "Gap Down Hint",
-            "why": "US red → gap-down / bearish Nifty pressure",
+            "why": "US red → gap-down / Nifty pressure",
         }
     return {
-        "nifty_hint": "🟡 ↔️ SIDEWAYS",
+        "lane": "sideways",
+        "tag": "🟡 ↔️ SIDEWAYS",
         "open_hint": "Sideways Open",
-        "why": "Mild US move → let Nifty price set CE/PE side",
+        "why": "Mild US move → let Nifty set side",
     }
 
 
@@ -627,7 +639,7 @@ with tab_macro:
                 )
 
         st.markdown("---")
-        st.markdown("#### 🚦 Macro Factors → Nifty 50 Options Hint & Open Style")
+        st.markdown("#### 🚦 Nifty 50 Weightage Lanes — UP (Green) • SIDEWAYS (Yellow) • DOWN (Red)")
 
         other_keys = [
             "🇺🇸 S&P 500",
@@ -641,27 +653,58 @@ with tab_macro:
             "⚡ India VIX",
         ]
 
-        table_rows = []
+        up_items = []
+        side_items = []
+        down_items = []
+
         for key in other_keys:
             if key not in macro:
                 continue
             px = macro[key]["price"]
             chg = macro[key]["chg_pct"]
-            info = _nifty_factor_row(key, chg, px)
-            table_rows.append({
-                "Factor": f"{key} — {px:,.2f} ({chg:+.2f}%)",
-                "Nifty Options Hint": info["nifty_hint"],
-                "Open Hint": info["open_hint"],
-                "Quick Note": info["why"],
-            })
-
-        if table_rows:
-            st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
+            info = _classify_nifty_lane(key, chg, px)
+            line_text = (
+                f"**{key}** `{px:,.2f}` (**{chg:+.2f}%**)\n"
+                f"*{info['open_hint']}* — {info['why']}"
+            )
+            if info["lane"] == "up":
+                up_items.append(line_text)
+            elif info["lane"] == "down":
+                down_items.append(line_text)
+            else:
+                side_items.append(line_text)
 
         st.caption(
-            "**🟢 ⬆️** = CE / positive hint | **🔴 ⬇️** = PE / caution hint | "
-            "**🟡 ↔️** = Sideways / theta-caution hint. Confirm after 9:15 AM IST with strict SL."
+            f"**Weightage Count:** 🟢 UP = **{len(up_items)}** | "
+            f"🟡 SIDEWAYS = **{len(side_items)}** | "
+            f"🔴 DOWN = **{len(down_items)}**"
         )
+
+        col_up, col_side, col_down = st.columns(3)
+
+        with col_up:
+            st.markdown(f"### 🟢 UP / CE ({len(up_items)})")
+            if up_items:
+                for item in up_items:
+                    st.success(item)
+            else:
+                st.info("No factors in UP lane right now.")
+
+        with col_side:
+            st.markdown(f"### 🟡 SIDEWAYS ({len(side_items)})")
+            if side_items:
+                for item in side_items:
+                    st.warning(item)
+            else:
+                st.info("No factors in SIDEWAYS lane right now.")
+
+        with col_down:
+            st.markdown(f"### 🔴 DOWN / PE ({len(down_items)})")
+            if down_items:
+                for item in down_items:
+                    st.error(item)
+            else:
+                st.info("No factors in DOWN lane right now.")
 
 with tab_picks:
     st.subheader("🎯 High-Liquidity Institutional Picks (Filtered Against Pump-and-Dump Traps)")
