@@ -69,6 +69,18 @@ def _is_valid_symbol(sym: str) -> bool:
     return True
 
 
+def _extract_dt_tokens(ts_raw: str) -> tuple[str, str]:
+    """Returns (YYYYMMDD, HHMMSS) tokens so each timestamped trigger gets a unique trade_id."""
+    clean = str(ts_raw or "").replace(" IST", "").strip()
+    ts = pd.to_datetime(clean, errors="coerce")
+    if pd.notna(ts):
+        return ts.strftime("%Y%m%d"), ts.strftime("%H%M%S")
+    digits = "".join(ch for ch in clean if ch.isdigit())
+    date_part = digits[:8] if len(digits) >= 8 else _now_ist().strftime("%Y%m%d")
+    time_part = digits[8:14].ljust(6, "0") if len(digits) > 8 else "000000"
+    return date_part, time_part
+
+
 def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
     for field in ("recorded_at_ist", "bucket_ist", "date", "timestamp"):
         val = trade.get(field)
@@ -149,7 +161,7 @@ def _promote_all_sources_to_ledger(
                 continue
             pg = canonical_page_name(str(row.get("module") or "Scanner_Module"))
             ts_raw = str(row.get("logged_at_ist") or _now_ist().strftime("%Y-%m-%d %H:%M:%S")).replace(" IST", "").strip()
-            date_tag = str(row.get("session_date") or ts_raw[:10]).replace("-", "")
+            date_tag, time_tag = _extract_dt_tokens(ts_raw)
             side = str(row.get("side") or "BUY").upper()
             is_short = "SELL" in side or "SHORT" in side
             sl = _safe_float(row.get("stop_loss"), 0.0) or round(entry * (1.02 if is_short else 0.98), 2)
@@ -157,7 +169,7 @@ def _promote_all_sources_to_ledger(
             t2 = _safe_float(row.get("target_2"), 0.0) or round(entry * (0.94 if is_short else 1.06), 2)
 
             candidates.append({
-                "trade_id": f"PKL_{date_tag}_{pg}_{sym}",
+                "trade_id": f"PKL_{date_tag}_{time_tag}_{pg}_{sym}",
                 "recorded_at_ist": ts_raw,
                 "bucket_ist": ts_raw[:16],
                 "source_page": pg,
@@ -194,7 +206,7 @@ def _promote_all_sources_to_ledger(
             ts_raw = str(
                 row.get("recorded_at_ist") or row.get("bucket_ist") or row.get("timestamp") or _now_ist().strftime("%Y-%m-%d %H:%M:%S")
             ).strip()
-            date_tag = ts_raw[:10].replace("-", "") or _now_ist().strftime("%Y%m%d")
+            date_tag, time_tag = _extract_dt_tokens(ts_raw)
             entry = _safe_float(row.get("entry") or row.get("price") or row.get("ltp"), 0.0)
             if entry <= 0:
                 continue
@@ -203,7 +215,15 @@ def _promote_all_sources_to_ledger(
             sl = _safe_float(row.get("sl") or row.get("stop_loss"), 0.0) or round(entry * (1.02 if is_short else 0.98), 2)
             t1 = _safe_float(row.get("t1") or row.get("target_1") or row.get("target"), 0.0) or round(entry * (0.97 if is_short else 1.03), 2)
             t2 = _safe_float(row.get("t2") or row.get("target_2"), 0.0) or round(entry * (0.94 if is_short else 1.06), 2)
-            tid = str(row.get("trade_id") or f"TRK_{date_tag}_{pg}_{sym}")
+            
+            # Always append time_tag if raw trade_id lacks a timestamp so same-day repeats are preserved
+            raw_tid = str(row.get("trade_id") or "").strip()
+            if raw_tid and time_tag in raw_tid:
+                tid = raw_tid
+            elif raw_tid:
+                tid = f"{raw_tid}_{time_tag}"
+            else:
+                tid = f"TRK_{date_tag}_{time_tag}_{pg}_{sym}"
 
             candidates.append({
                 "trade_id": tid,
@@ -246,15 +266,23 @@ def _promote_all_sources_to_ledger(
                 if entry <= 0:
                     continue
                 ts_raw = str(item.get("recorded_at_ist") or _now_ist().strftime("%Y-%m-%d %H:%M:%S"))
-                date_tag = ts_raw[:10].replace("-", "")
+                date_tag, time_tag = _extract_dt_tokens(ts_raw)
                 side = str(item.get("side") or "BUY").upper()
                 is_short = "SELL" in side or "SHORT" in side
                 sl = _safe_float(item.get("sl"), round(entry * (1.02 if is_short else 0.98), 2))
                 t1 = _safe_float(item.get("t1"), round(entry * (0.97 if is_short else 1.03), 2))
                 t2 = _safe_float(item.get("t2"), round(entry * (0.94 if is_short else 1.06), 2))
 
+                raw_tid = str(item.get("trade_id") or "").strip()
+                if raw_tid and time_tag in raw_tid:
+                    tid = raw_tid
+                elif raw_tid:
+                    tid = f"{raw_tid}_{time_tag}"
+                else:
+                    tid = f"LIVE_{date_tag}_{time_tag}_{pg}_{sym}"
+
                 candidates.append({
-                    "trade_id": str(item.get("trade_id") or f"LIVE_{date_tag}_{pg}_{sym}"),
+                    "trade_id": tid,
                     "recorded_at_ist": ts_raw,
                     "bucket_ist": ts_raw[:16],
                     "source_page": pg,
@@ -516,6 +544,7 @@ def _import_uploaded_file(uploaded_file: Any) -> list[dict[str, Any]]:
         date_s = str(r.get("Date (IST)") or r.get("Date") or _now_ist().strftime("%Y-%m-%d")).strip()
         time_s = str(r.get("Time (IST)") or r.get("Time Only") or "09:15:00").strip()
         ts_full = f"{date_s} {time_s}" if len(time_s) <= 8 else time_s
+        date_tag, time_tag = _extract_dt_tokens(ts_full)
         pg = canonical_page_name(str(r.get("Source Page") or r.get("Page") or "Imported_Excel"))
         entry = _safe_float(r.get("Entry (₹)") or r.get("Entry") or r.get("entry"), 0.0)
         sl = _safe_float(r.get("Stop-Loss (₹)") or r.get("SL") or r.get("sl"), 0.0)
@@ -524,7 +553,7 @@ def _import_uploaded_file(uploaded_file: Any) -> list[dict[str, Any]]:
         latest_px = _safe_float(r.get("Latest / Exit Px") or r.get("Latest Px"), entry)
         status = str(r.get("Status") or "AUTO_TRACKED").upper()
         imported.append({
-            "trade_id": f"IMP_{date_s.replace('-', '')}_{pg}_{sym}_{idx}",
+            "trade_id": f"IMP_{date_tag}_{time_tag}_{pg}_{sym}_{idx}",
             "recorded_at_ist": ts_full,
             "bucket_ist": ts_full[:16],
             "source_page": pg,
