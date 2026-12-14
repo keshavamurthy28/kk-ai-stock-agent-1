@@ -1,4 +1,4 @@
-recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verdict,strike,opt_type,entry,sl,t1,t2,source
+recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verdict,strike,opt_type,entry,sl,t1,t2,trigger_status
 2026-12-09 22:13:25,2026-12-09 22:10,0001_Index_Options_Alpha_Sniper,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
 2026-12-09 22:13:25,2026-12-09 22:10,0002_Index,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
 2026-12-09 22:52:59,2026-12-09 22:50,0001_Index_Options_Alpha_Sniper,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
@@ -132,8 +132,8 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 10:20:38,2026-12-14 10:20,0002_Index,Index & Options,NIFTY_25900_CE,25924.1,0.02,0.82,25900.0,BUY CALL (CE),25900.0,CE,87.82,70.26,164.74,189.45,
 2026-12-14 10:21:11,2026-12-14 10:21,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
 2026-12-14 10:21:42,2026-12-14 10:20,0002_Index,Index & Options,NIFTY_25900_WAIT,25914.0,-0.02,0.82,25900.0,SKIP TRADE (Score +25 < ±35 conviction threshold),25900.0,WAIT,64.29,51.43,141.21,162.39,
-2026-12-14 10:22:54,2026-12-14 10:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25900_WAIT,25908.65,-0.04,0.86,25850.0,SKIP TRADE (GUARDRAIL),25900.0,WAIT,73.86,59.09,96.02,121.87,
-2026-12-14 10:22:56,2026-12-14 10:22,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
-2026-12-14 10:23:12,2026-12-14 10:23,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
-2026-12-14 10:24:14,2026-12-14 10:24,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
-2026-12-14 10:25:00,2026-12-14 10:25,0002_Index,Index & Options,NIFTY_25900_WAIT,25907.2,-0.04,0.82,25900.0,SKIP TRADE (Score +25 < ±35 conviction threshold),25900,WAIT,67.09,53.67,144.01,165.61,Standard BS Reference (Verify on Kite)
+2026-12-14 10:22:54,2026-12-14 10:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25900_WAIT,25908.65,-0.04,0.86,25850.0,SKIP TRADE (GUARDRAIL),25900.0,WAIT,73.86,59.09,96.02,121.87,"Clear Runway — 136 pts to ceiling ₹26,045 | 229 pts to floor ₹25,680"
+2026-12-14 10:22:56,2026-12-14 10:22,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 10:23:57,2026-12-14 10:23,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 10:24:57,2026-12-14 10:24,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 10:25:58,2026-12-14 10:25,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25900_WAIT,25906.5,-0.04,0.86,25850.0,SKIP TRADE (GUARDRAIL),25900,WAIT,74.94,59.95,97.42,123.65,"Clear Runway — 138 pts to ceiling ₹26,045 | 227 pts to floor ₹25,680"
