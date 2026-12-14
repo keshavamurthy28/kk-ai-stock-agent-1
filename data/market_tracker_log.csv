@@ -137,3 +137,5 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 10:23:57,2026-12-14 10:23,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 10:24:57,2026-12-14 10:24,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 10:25:58,2026-12-14 10:25,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25900_WAIT,25906.5,-0.04,0.86,25850.0,SKIP TRADE (GUARDRAIL),25900,WAIT,74.94,59.95,97.42,123.65,"Clear Runway — 138 pts to ceiling ₹26,045 | 227 pts to floor ₹25,680"
+2026-12-14 10:25:59,2026-12-14 10:25,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 10:26:59,2026-12-14 10:25,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25900_CE,25916.45,-0.01,0.86,25850.0,BUY CALL (CE),25900,CE,91.3,73.04,118.69,150.64,"Clear Runway — 129 pts to ceiling ₹26,045 | 236 pts to floor ₹25,680"
