@@ -153,6 +153,32 @@ def resolve_ticker(raw_symbol: str):
     return f"{cleaned}.NS", None
 
 
+def compute_strike_metrics(spot: float, strike: float, opt_type: str, step: float):
+    diff_pts = strike - spot
+    diff_pct = (diff_pts / spot) * 100.0 if spot else 0.0
+    atm_strike = round(spot / step) * step if step > 0 else strike
+    strikes_from_atm = (strike - atm_strike) / step if step > 0 else 0.0
+
+    if abs(diff_pts) <= max(step * 0.25, spot * 0.001):
+        zone = "ATM (At-The-Money)"
+    elif opt_type == "CE":
+        zone = "ITM (In-The-Money)" if spot > strike else "OTM (Out-Of-The-Money)"
+    else:
+        zone = "ITM (In-The-Money)" if spot < strike else "OTM (Out-Of-The-Money)"
+
+    intrinsic = max(spot - strike, 0.0) if opt_type == "CE" else max(strike - spot, 0.0)
+    return {
+        "strike": strike,
+        "opt_type": opt_type,
+        "diff_pts": diff_pts,
+        "diff_pct": diff_pct,
+        "atm_strike": atm_strike,
+        "strikes_from_atm": strikes_from_atm,
+        "zone": zone,
+        "intrinsic": intrinsic,
+    }
+
+
 # --- SIDEBAR CONTROLS ---
 st.sidebar.header("🛠️ Terminal Controls")
 
@@ -180,6 +206,27 @@ custom_input = st.sidebar.text_input(
 )
 if custom_input.strip():
     ticker_symbol, parsed_option = resolve_ticker(custom_input)
+
+with st.sidebar.expander("🎯 Index Strike & ITM/OTM Helper", expanded=bool(parsed_option)):
+    strike_step = float(
+        st.selectbox(
+            "Strike Step Interval",
+            [50, 100, 200, 500],
+            index=0 if ticker_symbol == "^NSEI" else (3 if ticker_symbol == "^NSEBANK" else 1),
+        )
+    )
+    helper_opt_type = st.selectbox(
+        "Option Side",
+        ["CE", "PE"],
+        index=0 if not parsed_option or parsed_option["option_type"] == "CE" else 1,
+    )
+    custom_strike_val = st.number_input(
+        "Custom Strike Price",
+        min_value=0.0,
+        value=float(parsed_option["strike"]) if parsed_option else 26000.0,
+        step=strike_step,
+        format="%.2f",
+    )
 
 timeframe = st.sidebar.selectbox(
     "Select Timeframe / Interval", ["1m", "5m", "15m", "1h", "1d"], index=2
@@ -295,23 +342,28 @@ else:
     stop_loss = round(day_high * 1.005, 2)
     target = round(latest_close - (stop_loss - latest_close) * 2.0, 2)
 
-# --- OPTION QUERY CONTEXT BANNER ---
+# --- STRIKE & OPTION CONTEXT PANEL ---
+active_strike = parsed_option["strike"] if parsed_option else custom_strike_val
+active_opt_type = parsed_option["option_type"] if parsed_option else helper_opt_type
+strike_info = compute_strike_metrics(latest_close, active_strike, active_opt_type, strike_step)
+
 if parsed_option:
-    strike_val = parsed_option["strike"]
-    opt_kind = parsed_option["option_type"]
-    points_diff = strike_val - latest_close
-    moneyness = (
-        ("ITM" if latest_close > strike_val else "OTM")
-        if opt_kind == "CE"
-        else ("ITM" if latest_close < strike_val else "OTM")
-    )
     st.info(
         f"**Option Query Detected (`{parsed_option['raw_query']}`):** `yfinance` does not stream NSE option-chain "
         f"candles directly, so the chart below tracks the underlying **`{ticker_symbol}`** at **`{latest_close:,.2f}`** "
-        f"(Strike **`{strike_val:,.0f} {opt_kind}`** is **`{moneyness}`** by **`{abs(points_diff):,.2f}`** pts). "
-        "Check live option premium & OI on [NSE India Option Chain](https://www.nseindia.in/option-chain) or "
+        f"(Strike **`{active_strike:,.0f} {active_opt_type}`** is **`{strike_info['zone']}`**; "
+        f"diff **`{strike_info['diff_pts']:+.2f}`** pts / **`{strike_info['diff_pct']:+.2f}%`**, "
+        f"ATM ≈ **`{strike_info['atm_strike']:,.0f}`**, intrinsic ≈ **`₹{strike_info['intrinsic']:,.2f}`**). "
+        "Verify live option premium & OI on [NSE India Option Chain](https://www.nseindia.in/option-chain) or "
         "[Sensibull Option Chain](https://web.sensibull.com/option-chain?tradingsymbol=NIFTY)."
     )
+
+with st.expander("📐 Strike & OTM/ITM Distance Breakdown", expanded=bool(parsed_option)):
+    sk1, sk2, sk3, sk4 = st.columns(4)
+    sk1.metric("Selected Strike", f"{active_strike:,.0f} {active_opt_type}", strike_info["zone"])
+    sk2.metric("Distance vs Spot", f"{strike_info['diff_pts']:+.2f} pts", f"{strike_info['diff_pct']:+.2f}%")
+    sk3.metric("Nearest ATM Strike", f"{strike_info['atm_strike']:,.0f}", f"{strike_info['strikes_from_atm']:+.1f} steps")
+    sk4.metric("Intrinsic Value (Est.)", f"₹{strike_info['intrinsic']:,.2f}", f"Spot ₹{latest_close:,.2f}")
 
 # --- DASHBOARD METRICS BAR ---
 col1, col2, col3, col4 = st.columns(4)
@@ -359,10 +411,10 @@ fig.add_trace(
 )
 if parsed_option:
     fig.add_hline(
-        y=parsed_option["strike"],
+        y=active_strike,
         line_dash="dot",
         line_color="#FFD700",
-        annotation_text=f"Strike {parsed_option['strike']:,.0f} {parsed_option['option_type']}",
+        annotation_text=f"Strike {active_strike:,.0f} {active_opt_type}",
         annotation_position="top left",
         row=1,
         col=1,
