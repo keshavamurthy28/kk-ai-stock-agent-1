@@ -385,3 +385,12 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 13:14:01,2026-12-14 13:14,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 13:14:01,2026-12-14 13:14,0001_Index_Options_Alpha_Sniper,OPTIONS,NIFTY_25850_PE,0.0,0.0,,,ACTIVE,,PE,74.74,59.79,97.16,123.32,MARKET_OPEN
 2026-12-14 13:15:03,2026-12-14 13:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25862.8,-0.23,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850,WAIT,72.47,57.98,94.21,119.58,Clear Runway — 91 pts to ceiling | 64 pts to floor
+2026-12-14 13:15:04,2026-12-14 13:15,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:15:04,2026-12-14 13:15,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:16:07,2026-12-14 13:16,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:16:07,2026-12-14 13:16,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:18:00,2026-12-14 13:18,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:18:00,2026-12-14 13:18,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:19:02,2026-12-14 13:19,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:19:02,2026-12-14 13:19,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:20:04,2026-12-14 13:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25857.6,-0.25,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850,WAIT,74.75,59.8,97.17,123.34,Clear Runway — 96 pts to ceiling | 59 pts to floor
