@@ -717,18 +717,42 @@ m6.metric("Tracker Log Rows", f"{len(tracker_df)}", f"Auto-Fetched: {len(fetched
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 3. BY-PAGE ACCURACY & PROFIT SCORECARD
+# 3. BY-PAGE ACCURACY & PROFIT SCORECARD (WITH FILTER DROPDOWNS)
 # ---------------------------------------------------------
 st.markdown("### 🧭 Page-by-Page Accuracy Scorecard (Triggered Stocks vs Target Reached)")
 if ledger_df.empty:
     st.info("No triggered setups in the ledger yet. Open any scanner page to auto-capture its signals, or upload a past Excel file.")
 else:
-    st.dataframe(_rollup_table(ledger_df, "Page"), use_container_width=True, hide_index=True)
+    sc_df = _rollup_table(ledger_df, "Page")
+    sc_f1, sc_f2, sc_f3 = st.columns([2.2, 1.1, 1.1])
+    with sc_f1:
+        sc_pages = st.multiselect(
+            "Filter Scorecard by Page",
+            options=sorted(sc_df["Page"].unique().tolist()),
+            default=[],
+            placeholder="All Pages (select to filter)...",
+            key="sc_filter_pages",
+        )
+    with sc_f2:
+        sc_min_trig = st.number_input("Min Triggered Setups", min_value=1, max_value=500, value=1, step=1, key="sc_min_trig")
+    with sc_f3:
+        st.markdown("<br>", unsafe_allow_html=True)
+        sc_only_realized = st.checkbox("Only pages with Realized PnL ≠ 0", value=False, key="sc_only_realized")
+
+    filtered_sc = sc_df.copy()
+    if sc_pages:
+        filtered_sc = filtered_sc[filtered_sc["Page"].isin(sc_pages)]
+    if sc_min_trig > 1:
+        filtered_sc = filtered_sc[filtered_sc["Triggered"] >= sc_min_trig]
+    if sc_only_realized:
+        filtered_sc = filtered_sc[filtered_sc["Realized PnL (₹)"] != 0]
+
+    st.dataframe(filtered_sc, use_container_width=True, hide_index=True)
 
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 4. MASTER CROSS-CHECK LEDGER & MANUAL OVERRIDE
+# 4. MASTER CROSS-CHECK LEDGER (WITH EXCEL-STYLE FILTER DROPDOWNS)
 # ---------------------------------------------------------
 st.markdown("### 📋 Master Cross-Check Ledger")
 
@@ -777,12 +801,79 @@ with st.expander("➕ Add Setup Manually to Ledger", expanded=False):
         st.rerun()
 
 if not ledger_df.empty:
+    # Filter Dropdown Bar for Master Ledger
+    lf1, lf2, lf3, lf4, lf5 = st.columns([1.5, 1.3, 1.5, 1.2, 1.2])
+    with lf1:
+        f_pages = st.multiselect(
+            "Filter Page",
+            options=sorted(ledger_df["Page"].unique().tolist()),
+            default=[],
+            placeholder="All Pages",
+            key="led_f_page",
+        )
+    with lf2:
+        f_dates = st.multiselect(
+            "Filter Date",
+            options=sorted(ledger_df["Date"].unique().tolist(), reverse=True),
+            default=[],
+            placeholder="All Dates",
+            key="led_f_date",
+        )
+    with lf3:
+        f_symbols = st.multiselect(
+            "Filter Symbol",
+            options=sorted(ledger_df["Symbol"].unique().tolist()),
+            default=[],
+            placeholder="All Symbols (e.g. NIFTY_25900_CE)",
+            key="led_f_sym",
+        )
+    with lf4:
+        f_outcomes = st.multiselect(
+            "Filter Target Outcome",
+            options=sorted(ledger_df["Target Outcome"].unique().tolist()),
+            default=[],
+            placeholder="All Outcomes",
+            key="led_f_out",
+        )
+    with lf5:
+        f_statuses = st.multiselect(
+            "Filter Status",
+            options=sorted(ledger_df["Status"].unique().tolist()),
+            default=[],
+            placeholder="All Statuses",
+            key="led_f_stat",
+        )
+
+    filtered_ledger = ledger_df.copy()
+    if f_pages:
+        filtered_ledger = filtered_ledger[filtered_ledger["Page"].isin(f_pages)]
+    if f_dates:
+        filtered_ledger = filtered_ledger[filtered_ledger["Date"].isin(f_dates)]
+    if f_symbols:
+        filtered_ledger = filtered_ledger[filtered_ledger["Symbol"].isin(f_symbols)]
+    if f_outcomes:
+        filtered_ledger = filtered_ledger[filtered_ledger["Target Outcome"].isin(f_outcomes)]
+    if f_statuses:
+        filtered_ledger = filtered_ledger[filtered_ledger["Status"].isin(f_statuses)]
+
+    # Live Filtered Summary Strip
+    f_closed = filtered_ledger[filtered_ledger["Is_Closed"]]
+    f_realized = round(float(f_closed["Realized PnL (₹)"].sum()), 2) if not f_closed.empty else 0.0
+    f_t1_hits = int(filtered_ledger["T1_Hit"].sum())
+    f_t2_hits = int(filtered_ledger["T2_Hit"].sum())
+    f_sl_hits = int(filtered_ledger["SL_Hit"].sum())
+    st.caption(
+        f"Showing **{len(filtered_ledger)} of {len(ledger_df)}** rows • "
+        f"T1 Hits: **{f_t1_hits}** • T2 Hits: **{f_t2_hits}** • SL Hits: **{f_sl_hits}** • "
+        f"Filtered Realized PnL: **₹{f_realized:+,.2f}**"
+    )
+
     cols_show = [
         "#", "Time (IST)", "Date", "Week", "Month", "Page", "Symbol",
         "Entry", "SL", "T1", "T2", "Latest Px", "Target Outcome", "Status",
         "Realized PnL (₹)", "Proj T1 PnL (₹)", "Proj T2 PnL (₹)", "Notes"
     ]
-    st.dataframe(ledger_df[cols_show], use_container_width=True, hide_index=True)
+    st.dataframe(filtered_ledger[cols_show], use_container_width=True, hide_index=True)
 
     o1, o2, o3, o4 = st.columns([2.3, 1.3, 1.2, 1.2])
     with o1:
@@ -849,6 +940,46 @@ with t_raw:
     if tracker_df.empty:
         st.info("No tracker log rows yet.")
     else:
-        st.dataframe(tracker_df.sort_values("recorded_at_ist", ascending=False), use_container_width=True, hide_index=True)
+        raw_sorted = tracker_df.sort_values("recorded_at_ist", ascending=False).copy()
+        rf1, rf2, rf3, rf4 = st.columns([1.5, 1.3, 1.5, 1.2])
+        with rf1:
+            raw_pages = st.multiselect(
+                "Filter Page",
+                options=sorted(raw_sorted["page"].dropna().astype(str).unique().tolist()),
+                default=[],
+                placeholder="All Pages",
+                key="raw_f_page",
+            )
+        with rf2:
+            raw_cats = st.multiselect(
+                "Filter Category",
+                options=sorted(raw_sorted["category"].dropna().astype(str).unique().tolist()),
+                default=[],
+                placeholder="All Categories",
+                key="raw_f_cat",
+            )
+        with rf3:
+            raw_syms = st.multiselect(
+                "Filter Symbol",
+                options=sorted(raw_sorted["symbol"].dropna().astype(str).unique().tolist()),
+                default=[],
+                placeholder="All Symbols",
+                key="raw_f_sym",
+            )
+        with rf4:
+            st.markdown("<br>", unsafe_allow_html=True)
+            hide_audit_rows = st.checkbox("Hide PAGE_AUDIT heartbeats", value=True, key="raw_hide_audit")
+
+        if hide_audit_rows and "category" in raw_sorted.columns:
+            raw_sorted = raw_sorted[raw_sorted["category"].astype(str) != "PAGE_AUDIT"]
+        if raw_pages:
+            raw_sorted = raw_sorted[raw_sorted["page"].astype(str).isin(raw_pages)]
+        if raw_cats:
+            raw_sorted = raw_sorted[raw_sorted["category"].astype(str).isin(raw_cats)]
+        if raw_syms:
+            raw_sorted = raw_sorted[raw_sorted["symbol"].astype(str).isin(raw_syms)]
+
+        st.caption(f"Showing **{len(raw_sorted)}** filtered tracker rows")
+        st.dataframe(raw_sorted, use_container_width=True, hide_index=True)
 
 end_of_page_auto_record("App_And_Profit_Analyser")
