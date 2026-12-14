@@ -291,3 +291,8 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 12:30:06,2026-12-14 12:30,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25800_PE,25840.2,-0.31,0.86,25800.0,BUY PUT (PE) [LATCHED PE @ 25800],25800,PE,83.03,66.42,107.94,137.0,Clear Runway — 114 pts to ceiling | 42 pts to floor
 2026-12-14 12:30:07,2026-12-14 12:30,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 12:31:03,2026-12-14 12:30,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25860.35,-0.24,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850,WAIT,73.45,58.76,95.49,121.19,Clear Runway — 94 pts to ceiling | 62 pts to floor
+2026-12-14 12:31:06,2026-12-14 12:31,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 12:31:06,2026-12-14 12:31,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 12:32:16,2026-12-14 12:32,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 12:32:16,2026-12-14 12:32,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 12:33:18,2026-12-14 12:30,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_PE,25851.25,-0.27,0.86,25900.0,BUY PUT (PE),25850,PE,78.07,62.46,101.49,128.82,Clear Runway — 103 pts to ceiling | 53 pts to floor
