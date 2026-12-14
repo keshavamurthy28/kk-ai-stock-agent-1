@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -138,10 +139,6 @@ def get_active_nifty_expiries(today_iso: str) -> list[dict]:
 # STANDARD BLACK-SCHOLES PRICING, DELTA & THETA ENGINE
 # ---------------------------------------------------------
 def _effective_dte_days(dte_days: int, dt_ist: datetime | None = None) -> float:
-    """
-    Computes exact fractional days to 15:30 IST expiry close so standard Black-Scholes
-    matches live NSE/Kite option premiums accurately across 0-DTE and multi-day expiries.
-    """
     ref_dt = dt_ist or datetime.now(IST_ZONE)
     expiry_close_today = ref_dt.replace(hour=15, minute=30, second=0, microsecond=0)
     if dte_days <= 0:
@@ -167,10 +164,6 @@ def compute_bs_greeks(
     iv_pct: float = 16.0,
     rate: float = 0.065,
 ) -> dict[str, float]:
-    """
-    Computes standard Black-Scholes theoretical premium (in ₹), Delta, and
-    per-calendar-day Theta (in ₹ per share) without artificial multipliers.
-    """
     opt = (opt_type or "CE").upper()
     if opt not in ("CE", "PE"):
         opt = "CE"
@@ -214,7 +207,6 @@ def compute_bs_greeks(
 
 
 def _evaluate_session_guardrail(dt_ist: datetime, dte: int) -> tuple[bool, str]:
-    """Blocks or flags poor timing windows (opening noise, midday chop, late expiry decay)."""
     t = dt_ist.time()
     if dt_ist.weekday() >= 5 or t < dt_time(9, 15) or t > dt_time(15, 30):
         return False, "Outside market hours (09:15–15:30 IST)."
@@ -228,10 +220,147 @@ def _evaluate_session_guardrail(dt_ist: datetime, dte: int) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------
-# KITE CONNECT HELPERS
+# FREE KITE WEB COPY-PASTE OPTION CHAIN PARSER (ZERO API COST)
+# ---------------------------------------------------------
+def parse_pasted_kite_option_chain(
+    raw_text: str,
+    spot_ltp: float,
+    dte_days: int,
+    iv_pct: float,
+) -> dict | None:
+    """
+    Parses text copied directly (Ctrl+A -> Ctrl+C) from Zerodha Kite Web's free Option Chain tab.
+    Extracts Strike, Call/Put LTP, Call/Put Chg %, Call/Put OI (lakhs), Call/Put OI Chg %, PCR & Max Pain.
+    """
+    if not raw_text or len(raw_text.strip()) < 20:
+        return None
+
+    clean_text = raw_text.replace(",", "")
+    # Matches standard Kite Option Chain row layout:
+    # <ce_oi_chg>% <ce_oi_lakhs> <ce_chg>% <ce_ltp> <strike> <pe_ltp> <pe_chg>% <pe_oi_lakhs> <pe_oi_chg>%
+    row_pattern = re.compile(
+        r"([+-]?\d+(?:\.\d+)?)%\s+"
+        r"(\d+(?:\.\d+)?)\s+"
+        r"([+-]?\d+(?:\.\d+)?)%\s+"
+        r"(\d+(?:\.\d+)?)\s+"
+        r"(2\d{4})\s+"
+        r"(\d+(?:\.\d+)?)\s+"
+        r"([+-]?\d+(?:\.\d+)?)%\s+"
+        r"(\d+(?:\.\d+)?)\s+"
+        r"([+-]?\d+(?:\.\d+)?)%"
+    )
+
+    matches = row_pattern.findall(clean_text)
+    if not matches:
+        return None
+
+    chain_rows = []
+    total_ce_oi = 0.0
+    total_pe_oi = 0.0
+
+    for m in matches:
+        ce_oi_chg = float(m[0])
+        ce_oi_l = float(m[1])
+        ce_chg = float(m[2])
+        ce_ltp = float(m[3])
+        strike = float(m[4])
+        pe_ltp = float(m[5])
+        pe_chg = float(m[6])
+        pe_oi_l = float(m[7])
+        pe_oi_chg = float(m[8])
+
+        if not (15000 <= strike <= 35000 and int(strike) % 50 == 0):
+            continue
+
+        total_ce_oi += ce_oi_l * 100000.0
+        total_pe_oi += pe_oi_l * 100000.0
+        chain_rows.append({
+            "strike": strike,
+            "ce_oi": ce_oi_l * 100000.0,
+            "pe_oi": pe_oi_l * 100000.0,
+            "ce_ltp": ce_ltp,
+            "pe_ltp": pe_ltp,
+            "ce_pchange": ce_chg,
+            "pe_pchange": pe_chg,
+            "ce_oi_chg_pct": ce_oi_chg,
+            "pe_oi_chg_pct": pe_oi_chg,
+        })
+
+    if not chain_rows:
+        return None
+
+    # Deduplicate by strike keeping latest occurrence
+    dedup = {r["strike"]: r for r in chain_rows}
+    sorted_rows = [dedup[k] for k in sorted(dedup.keys())]
+
+    pcr_match = re.search(r"PCR\s*[:\n\s]+(\d+(?:\.\d+)?)", clean_text, re.IGNORECASE)
+    pcr = float(pcr_match.group(1)) if pcr_match else (round(total_pe_oi / total_ce_oi, 2) if total_ce_oi > 0 else 1.0)
+
+    mp_match = re.search(r"Max\s*Pain\s*[:\n\s]+(2\d{4})", clean_text, re.IGNORECASE)
+    if mp_match:
+        max_pain_strike = float(mp_match.group(1))
+    else:
+        min_pain = float("inf")
+        max_pain_strike = float(round(spot_ltp / 50) * 50)
+        for pin_row in sorted_rows:
+            pin = pin_row["strike"]
+            pain = sum(
+                (pin - r["strike"]) * r["pe_oi"] if pin > r["strike"]
+                else (r["strike"] - pin) * r["ce_oi"] if pin < r["strike"]
+                else 0.0
+                for r in sorted_rows
+            )
+            if pain < min_pain:
+                min_pain = pain
+                max_pain_strike = pin
+
+    atm_row = min(sorted_rows, key=lambda r: abs(r["strike"] - spot_ltp))
+    atm_int = int(round(atm_row["strike"]))
+
+    enriched_rows = []
+    for r in sorted_rows:
+        ce_g = compute_bs_greeks(spot_ltp, r["strike"], dte_days, "CE", iv_pct=iv_pct)
+        pe_g = compute_bs_greeks(spot_ltp, r["strike"], dte_days, "PE", iv_pct=iv_pct)
+        enriched_rows.append({
+            "Call OI Chg %": round(r["ce_oi_chg_pct"], 2),
+            "OI (in lakhs)": round(r["ce_oi"] / 100000.0, 2),
+            "CE Δ": ce_g["delta"],
+            "CE Θ/d": ce_g["theta_day"],
+            "Call Chg %": round(r["ce_pchange"], 2),
+            "Call LTP": round(r["ce_ltp"], 2),
+            "Strike": int(round(r["strike"])),
+            "Put LTP": round(r["pe_ltp"], 2),
+            "Put Chg %": round(r["pe_pchange"], 2),
+            "PE Δ": pe_g["delta"],
+            "PE Θ/d": pe_g["theta_day"],
+            "Put OI (in lakhs)": round(r["pe_oi"] / 100000.0, 2),
+            "Put OI Chg %": round(r["pe_oi_chg_pct"], 2),
+            "Is_ATM": int(round(r["strike"])) == atm_int,
+        })
+
+    atm_ce_g = compute_bs_greeks(spot_ltp, float(atm_int), dte_days, "CE", iv_pct=iv_pct)
+    atm_pe_g = compute_bs_greeks(spot_ltp, float(atm_int), dte_days, "PE", iv_pct=iv_pct)
+
+    return {
+        "ExpiryUsed": "Pasted Kite Web Chain",
+        "PCR": pcr,
+        "MaxPain": float(max_pain_strike),
+        "ATMStrike": atm_int,
+        "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else atm_ce_g["price"],
+        "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else atm_pe_g["price"],
+        "CE_Delta": atm_ce_g["delta"],
+        "CE_Theta": atm_ce_g["theta_day"],
+        "PE_Delta": atm_pe_g["delta"],
+        "PE_Theta": atm_pe_g["theta_day"],
+        "IsLive": True,
+        "ChainDF": pd.DataFrame(enriched_rows),
+    }
+
+
+# ---------------------------------------------------------
+# OPTIONAL KITE CONNECT HELPERS (ONLY IF USER ALREADY HAS TOKEN)
 # ---------------------------------------------------------
 def _get_kite_credentials() -> tuple[str, str, str, str]:
-    """Reads Kite credentials from session_state, st.secrets, or environment variables."""
     sec = {}
     try:
         if "kite" in st.secrets:
@@ -239,38 +368,18 @@ def _get_kite_credentials() -> tuple[str, str, str, str]:
     except Exception:
         sec = {}
 
-    api_key = (
-        st.session_state.get("kite_api_key")
-        or sec.get("api_key")
-        or os.getenv("KITE_API_KEY", "")
-    ).strip()
-    access_token = (
-        st.session_state.get("kite_access_token")
-        or sec.get("access_token")
-        or os.getenv("KITE_ACCESS_TOKEN", "")
-    ).strip()
-    api_secret = (
-        st.session_state.get("kite_api_secret")
-        or sec.get("api_secret")
-        or os.getenv("KITE_API_SECRET", "")
-    ).strip()
-    request_token = (
-        st.session_state.get("kite_request_token")
-        or sec.get("request_token")
-        or os.getenv("KITE_REQUEST_TOKEN", "")
-    ).strip()
+    api_key = (st.session_state.get("kite_api_key") or sec.get("api_key") or os.getenv("KITE_API_KEY", "")).strip()
+    access_token = (st.session_state.get("kite_access_token") or sec.get("access_token") or os.getenv("KITE_ACCESS_TOKEN", "")).strip()
+    api_secret = (st.session_state.get("kite_api_secret") or sec.get("api_secret") or os.getenv("KITE_API_SECRET", "")).strip()
+    request_token = (st.session_state.get("kite_request_token") or sec.get("request_token") or os.getenv("KITE_REQUEST_TOKEN", "")).strip()
     return api_key, access_token, api_secret, request_token
 
 
 def get_kite_client() -> tuple[Any, str | None, dict | None]:
-    """
-    Returns (kite_client, error_msg, profile_dict) after validating the session
-    so expired 6:00 AM tokens are caught immediately.
-    """
     try:
         from kiteconnect import KiteConnect
     except ImportError:
-        return None, "`kiteconnect` package is not installed in requirements.txt.", None
+        return None, None, None
 
     api_key, access_token, api_secret, request_token = _get_kite_credentials()
     if not api_key:
@@ -283,7 +392,7 @@ def get_kite_client() -> tuple[Any, str | None, dict | None]:
             prof = kite.profile()
             return kite, None, prof
         except Exception as exc:
-            return None, f"Kite session invalid/expired ({exc}). Generate a fresh Access Token.", None
+            return None, f"Kite session invalid/expired ({exc}).", None
 
     if api_secret and request_token:
         try:
@@ -300,34 +409,8 @@ def get_kite_client() -> tuple[Any, str | None, dict | None]:
     return None, "Kite API Key found, but Access Token is missing.", None
 
 
-@st.cache_data(ttl=3600)
-def fetch_kite_nfo_instruments(api_key: str, access_token: str) -> tuple[pd.DataFrame, str | None]:
-    """Caches Kite NFO instruments for NIFTY options for 1 hour."""
-    if not api_key or not access_token:
-        return pd.DataFrame(), "Missing Kite credentials"
-    try:
-        from kiteconnect import KiteConnect
-        kite = KiteConnect(api_key=api_key)
-        kite.set_access_token(access_token)
-        inst = pd.DataFrame(kite.instruments("NFO"))
-        if inst.empty:
-            return pd.DataFrame(), "Empty NFO instrument list returned by Kite"
-        nifty_opts = inst[
-            (inst["name"] == "NIFTY")
-            & (inst["instrument_type"].isin(["CE", "PE"]))
-        ].copy()
-        if nifty_opts.empty:
-            return pd.DataFrame(), "No NIFTY options found in NFO instruments"
-        nifty_opts["expiry_date"] = pd.to_datetime(nifty_opts["expiry"]).dt.date
-        nifty_opts["strike"] = nifty_opts["strike"].astype(float)
-        return nifty_opts, None
-    except Exception as exc:
-        return pd.DataFrame(), f"NFO instruments error: {exc}"
-
-
 @st.cache_data(ttl=15)
 def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
-    """Fetches live NIFTY 50 spot LTP from Kite if connected."""
     if not api_key or not access_token:
         return None
     try:
@@ -341,604 +424,62 @@ def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
         return None
 
 
-@st.cache_data(ttl=15)
-def fetch_kite_option_chain(
-    spot_ltp: float,
-    selected_expiry_iso: str,
-    api_key: str,
-    access_token: str,
-    dte_days: int,
-    iv_pct: float,
-) -> tuple[dict | None, str | None]:
-    """Builds option chain, PCR, Max Pain, Delta & Theta from connected Kite account."""
-    if not api_key or not access_token:
-        return None, None
-
-    opts_df, inst_err = fetch_kite_nfo_instruments(api_key, access_token)
-    if opts_df.empty:
-        return None, inst_err
-
-    target_date = date.fromisoformat(selected_expiry_iso)
-    available_dates = sorted(opts_df["expiry_date"].dropna().unique())
-    if not available_dates:
-        return None, "No active NIFTY expiry dates in Kite NFO"
-
-    future_or_eq = [d for d in available_dates if d >= target_date]
-    matched_date = future_or_eq[0] if future_or_eq else available_dates[-1]
-
-    exp_df = opts_df[
-        (opts_df["expiry_date"] == matched_date)
-        & ((opts_df["strike"] - spot_ltp).abs() <= 500.0)
-    ].copy()
-    if exp_df.empty:
-        return None, f"No strikes within ±500 pts of {spot_ltp:.0f} for {matched_date}"
-
-    try:
-        from kiteconnect import KiteConnect
-        kite = KiteConnect(api_key=api_key)
-        kite.set_access_token(access_token)
-
-        symbols = exp_df["tradingsymbol"].tolist()
-        quote_map: dict = {}
-        for i in range(0, len(symbols), 200):
-            batch = [f"NFO:{s}" for s in symbols[i : i + 200]]
-            q = kite.quote(batch)
-            if isinstance(q, dict):
-                quote_map.update(q)
-
-        if not quote_map:
-            return None, "Kite quote() returned empty data (check NFO market data subscription/token)"
-
-        by_strike: dict[float, dict] = {}
-        total_ce_oi = 0.0
-        total_pe_oi = 0.0
-
-        for _, row in exp_df.iterrows():
-            tsym = row["tradingsymbol"]
-            strike = float(row["strike"])
-            otype = row["instrument_type"]
-            q_item = quote_map.get(f"NFO:{tsym}", {})
-
-            ltp = float(q_item.get("last_price", 0.0) or 0.0)
-            net_chg = float(q_item.get("net_change", 0.0) or 0.0)
-            prev_ltp = ltp - net_chg
-            pct_chg = round((net_chg / prev_ltp) * 100.0, 2) if prev_ltp > 0 else 0.0
-
-            oi = float(q_item.get("oi", 0.0) or 0.0)
-            oi_prev = float(q_item.get("oi_day_high", 0.0) or 0.0)
-            oi_chg_pct = 0.0
-            if oi > 0 and oi_prev > 0 and oi_prev != oi:
-                oi_chg_pct = round(((oi - oi_prev) / oi_prev) * 100.0, 2)
-
-            entry = by_strike.setdefault(
-                strike,
-                {
-                    "strike": strike,
-                    "ce_oi": 0.0,
-                    "pe_oi": 0.0,
-                    "ce_ltp": 0.0,
-                    "pe_ltp": 0.0,
-                    "ce_pchange": 0.0,
-                    "pe_pchange": 0.0,
-                    "ce_oi_chg_pct": 0.0,
-                    "pe_oi_chg_pct": 0.0,
-                },
-            )
-            if otype == "CE":
-                entry["ce_oi"] = oi
-                entry["ce_ltp"] = ltp
-                entry["ce_pchange"] = pct_chg
-                entry["ce_oi_chg_pct"] = oi_chg_pct
-                total_ce_oi += oi
-            elif otype == "PE":
-                entry["pe_oi"] = oi
-                entry["pe_ltp"] = ltp
-                entry["pe_pchange"] = pct_chg
-                entry["pe_oi_chg_pct"] = oi_chg_pct
-                total_pe_oi += oi
-
-        chain_rows = [by_strike[k] for k in sorted(by_strike.keys())]
-        if not chain_rows:
-            return None, "No strike rows parsed from Kite quotes"
-
-        pcr = round(total_pe_oi / total_ce_oi, 2) if total_ce_oi > 0 else 1.0
-        min_pain = float("inf")
-        max_pain_strike = float(round(spot_ltp / 50) * 50)
-        for pin_row in chain_rows:
-            pin = pin_row["strike"]
-            pain = 0.0
-            for r in chain_rows:
-                k = r["strike"]
-                if pin > k:
-                    pain += (pin - k) * r["pe_oi"]
-                elif pin < k:
-                    pain += (k - pin) * r["ce_oi"]
-            if pain < min_pain:
-                min_pain = pain
-                max_pain_strike = pin
-
-        atm_row = min(chain_rows, key=lambda r: abs(r["strike"] - spot_ltp))
-        atm_int = int(round(atm_row["strike"]))
-
-        enriched_rows = []
-        for r in chain_rows:
-            ce_g = compute_bs_greeks(spot_ltp, r["strike"], dte_days, "CE", iv_pct=iv_pct)
-            pe_g = compute_bs_greeks(spot_ltp, r["strike"], dte_days, "PE", iv_pct=iv_pct)
-            enriched_rows.append({
-                "Call OI Chg %": round(r["ce_oi_chg_pct"], 2),
-                "OI (in lakhs)": round(r["ce_oi"] / 100000.0, 2),
-                "CE Δ": ce_g["delta"],
-                "CE Θ/d": ce_g["theta_day"],
-                "Call Chg %": round(r["ce_pchange"], 2),
-                "Call LTP": round(r["ce_ltp"], 2),
-                "Strike": int(round(r["strike"])),
-                "Put LTP": round(r["pe_ltp"], 2),
-                "Put Chg %": round(r["pe_pchange"], 2),
-                "PE Δ": pe_g["delta"],
-                "PE Θ/d": pe_g["theta_day"],
-                "Put OI (in lakhs)": round(r["pe_oi"] / 100000.0, 2),
-                "Put OI Chg %": round(r["pe_oi_chg_pct"], 2),
-                "Is_ATM": int(round(r["strike"])) == atm_int,
-            })
-
-        table_df = pd.DataFrame(enriched_rows)
-        atm_ce_g = compute_bs_greeks(spot_ltp, float(atm_int), dte_days, "CE", iv_pct=iv_pct)
-        atm_pe_g = compute_bs_greeks(spot_ltp, float(atm_int), dte_days, "PE", iv_pct=iv_pct)
-
-        return {
-            "ExpiryUsed": matched_date.strftime("%d %b %Y"),
-            "PCR": pcr,
-            "MaxPain": float(max_pain_strike),
-            "ATMStrike": atm_int,
-            "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else atm_ce_g["price"],
-            "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else atm_pe_g["price"],
-            "CE_Delta": atm_ce_g["delta"],
-            "CE_Theta": atm_ce_g["theta_day"],
-            "PE_Delta": atm_pe_g["delta"],
-            "PE_Theta": atm_pe_g["theta_day"],
-            "IsLive": True,
-            "ChainDF": table_df,
-        }, None
-    except Exception as exc:
-        return None, f"Kite option chain fetch failed: {exc}"
-
-
 # ---------------------------------------------------------
-# TRACKER & PROFIT ANALYSER AUTO-RECORD HELPERS
+# FREE DIRECT NSE OPTION CHAIN CONNECTOR (NO API CHARGES)
 # ---------------------------------------------------------
-def _five_min_bucket(dt_ist: datetime) -> str:
-    floored_min = (dt_ist.minute // 5) * 5
-    return dt_ist.replace(minute=floored_min, second=0, microsecond=0).strftime("%Y-%m-%d %H:%M")
-
-
-def _load_tracker_df() -> pd.DataFrame:
-    if "market_tracker_df" in st.session_state and isinstance(st.session_state["market_tracker_df"], pd.DataFrame):
-        df = st.session_state["market_tracker_df"].copy()
-    elif TRACKER_CSV_PATH.exists():
-        df = pd.read_csv(TRACKER_CSV_PATH)
-    else:
-        df = pd.DataFrame(columns=TRACKER_COLUMNS)
-
-    for col in TRACKER_COLUMNS:
-        if col not in df.columns:
-            df[col] = None
-    return df[TRACKER_COLUMNS]
-
-
-def _sync_tracker_to_github(df: pd.DataFrame, commit_msg: str) -> bool:
-    """Optional GitHub persistence when GITHUB_TOKEN is configured in Streamlit secrets."""
-    try:
-        token = st.secrets.get("GITHUB_TOKEN")
-        repo = st.secrets.get("GITHUB_REPO", "keshavamurthy28/kk-ai-stock-agent-1")
-        branch = st.secrets.get("GITHUB_BRANCH", "main")
-        gh_path = st.secrets.get("GITHUB_TRACKER_PATH", "data/market_tracker_log.csv")
-    except Exception:
-        return False
-
-    if not token:
-        return False
-
-    url = f"https://api.github.com/repos/{repo}/contents/{gh_path}"
+def _fetch_nse_json_direct() -> dict | None:
+    """Fetches NSE India Option Chain JSON directly using browser session cookies (100% free)."""
     headers = {
-        "Authorization": f"Bearer {token}",
-        "Accept": "application/vnd.github+json",
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://www.nseindia.com/option-chain",
     }
-    sha = None
-    get_res = requests.get(url, headers=headers, params={"ref": branch}, timeout=10)
-    if get_res.status_code == 200:
-        sha = get_res.json().get("sha")
-
-    encoded = base64.b64encode(df.to_csv(index=False).encode("utf-8")).decode("utf-8")
-    payload: dict[str, Any] = {
-        "message": commit_msg,
-        "content": encoded,
-        "branch": branch,
-    }
-    if sha:
-        payload["sha"] = sha
-
-    put_res = requests.put(url, headers=headers, json=payload, timeout=15)
-    return put_res.status_code in (200, 201)
-
-
-def _sync_index_to_profit_analyser(
-    intel_data: dict,
-    is_actionable_buy: bool,
-    entry_p: float,
-    sl_p: float,
-    t1_p: float,
-    t2_p: float,
-    qty: int,
-    bucket: str,
-    log_to_ledger: bool,
-) -> None:
-    """Syncs active setup to live_scanner_picks and optionally logs a trade row for Profit Analyser."""
-    picks_store = st.session_state.setdefault("live_scanner_picks", {})
-
-    if is_actionable_buy and intel_data["OptType"] in ("CE", "PE"):
-        contract_sym = f"NIFTY_{intel_data['Strike']}_{intel_data['OptType']}"
-        picks_store["Index Options Layman Guide"] = [
-            {
-                "symbol": contract_sym,
-                "side": "BUY",
-                "entry": float(entry_p),
-                "sl": float(sl_p),
-                "t1": float(t1_p),
-                "t2": float(t2_p),
-                "qty": int(qty),
-                "expiry": intel_data["Expiry"],
-                "notes": (
-                    f"{intel_data['Verdict']} | Δ {intel_data['ActiveDelta']:+.2f} | "
-                    f"Θ/lot ₹{intel_data['ActiveThetaPerLot']:+.0f}/d"
-                ),
-            }
-        ]
-
-        if log_to_ledger:
-            trades = st.session_state.setdefault("profit_analyser_trades", [])
-            trade_id = f"{PAGE_KEY}_{bucket}_{contract_sym}"
-            existing_ids = {t.get("trade_id") for t in trades if isinstance(t, dict)}
-            if trade_id not in existing_ids:
-                trades.append(
-                    {
-                        "trade_id": trade_id,
-                        "recorded_at_ist": datetime.now(IST_ZONE).strftime("%Y-%m-%d %H:%M:%S"),
-                        "bucket_ist": bucket,
-                        "source_page": PAGE_KEY,
-                        "symbol": contract_sym,
-                        "side": "BUY",
-                        "qty": int(qty),
-                        "entry": float(entry_p),
-                        "sl": float(sl_p),
-                        "t1": float(t1_p),
-                        "t2": float(t2_p),
-                        "delta": float(intel_data["ActiveDelta"]),
-                        "theta_per_lot_day": float(intel_data["ActiveThetaPerLot"]),
-                        "spot": float(intel_data["Spot"]),
-                        "pcr": float(intel_data["PCR"]),
-                        "max_pain": float(intel_data["MaxPain"]),
-                        "status": "AUTO_TRACKED",
-                    }
-                )
-    else:
-        picks_store["Index Options Layman Guide"] = []
-
-
-def auto_record_index_snapshot(
-    intel_data: dict,
-    is_actionable_buy: bool,
-    entry_p: float,
-    sl_p: float,
-    t1_p: float,
-    t2_p: float,
-    qty: int,
-    force_outside_hours: bool = False,
-    log_to_profit_analyser: bool = True,
-) -> tuple[bool, str]:
-    """
-    Records one 5-minute snapshot during IST market hours (09:15-15:30, Mon-Fri)
-    while this page is open, and updates Profit Analyser session structures.
-    """
-    now_z = datetime.now(IST_ZONE)
-    bucket = _five_min_bucket(now_z)
-    market_open_now = now_z.weekday() < 5 and dt_time(9, 15) <= now_z.time() <= dt_time(15, 30)
-
-    if not force_outside_hours and not market_open_now:
-        return False, f"Market closed (09:15–15:30 IST). Current IST: {now_z:%H:%M:%S}. No market-hours write."
-
-    symbol_tag = f"NIFTY_{intel_data['Strike']}_{intel_data['OptType']}"
-    df = _load_tracker_df()
-    duplicate = (
-        (df["bucket_ist"] == bucket)
-        & (df["page"] == PAGE_KEY)
-        & (df["symbol"] == symbol_tag)
-    ).any()
-
-    _sync_index_to_profit_analyser(
-        intel_data=intel_data,
-        is_actionable_buy=is_actionable_buy,
-        entry_p=entry_p,
-        sl_p=sl_p,
-        t1_p=t1_p,
-        t2_p=t2_p,
-        qty=qty,
-        bucket=bucket,
-        log_to_ledger=log_to_profit_analyser,
-    )
-
-    if duplicate:
-        return False, f"Already recorded `{symbol_tag}` for `{bucket} IST`."
-
-    new_row = pd.DataFrame(
-        [
-            {
-                "recorded_at_ist": now_z.strftime("%Y-%m-%d %H:%M:%S"),
-                "bucket_ist": bucket,
-                "page": PAGE_KEY,
-                "category": "Index & Options",
-                "symbol": symbol_tag,
-                "ltp": float(intel_data["Spot"]),
-                "change_pct": float(intel_data["Change"]),
-                "pcr": float(intel_data["PCR"]),
-                "max_pain": float(intel_data["MaxPain"]),
-                "verdict": intel_data["Verdict"],
-                "strike": int(intel_data["Strike"]),
-                "opt_type": intel_data["OptType"],
-                "entry": float(entry_p),
-                "sl": float(sl_p),
-                "t1": float(t1_p),
-                "t2": float(t2_p),
-                "source": intel_data["OCSource"],
-            }
-        ],
-        columns=TRACKER_COLUMNS,
-    )
-
-    updated = pd.concat([df, new_row], ignore_index=True)
-    TRACKER_CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
-    updated.to_csv(TRACKER_CSV_PATH, index=False)
-    st.session_state["market_tracker_df"] = updated
-
-    synced_gh = _sync_tracker_to_github(
-        updated,
-        commit_msg=f"Auto-track {PAGE_KEY} | {symbol_tag} @ {bucket} IST",
-    )
-    gh_suffix = " + GitHub CSV" if synced_gh else ""
-    return True, f"Recorded `{symbol_tag}` for `{bucket} IST` to Tracker & Profit Analyser{gh_suffix}."
-
-
-# ---------------------------------------------------------
-# SIDEBAR: KITE CONNECTION & GUARDRAIL CONTROLS
-# ---------------------------------------------------------
-active_expiries = get_active_nifty_expiries(now_ist.date().isoformat())
-expiry_labels = [item["label"] for item in active_expiries]
-label_to_iso = {item["label"]: item["iso"] for item in active_expiries}
-
-with st.sidebar:
-    st.header("🔗 Kite Connect Status")
-    api_key_in, access_token_in, api_secret_in, req_token_in = _get_kite_credentials()
-    kite_client, kite_auth_err, kite_profile = get_kite_client()
-
-    if kite_client is not None and kite_profile is not None:
-        st.success("Connected to Zerodha Kite")
-        st.caption(f"User: **{kite_profile.get('user_name', 'Connected')}** ({kite_profile.get('user_id', '')})")
-    elif kite_auth_err:
-        st.error(kite_auth_err)
-    else:
-        st.info("Kite not connected — showing standard Black-Scholes Greeks & chain + exact LTP option")
-
-    with st.expander("Configure Kite Session", expanded=bool(kite_auth_err)):
-        k_api = st.text_input("Kite API Key", value=api_key_in, type="password")
-        k_tok = st.text_input("Kite Access Token", value=access_token_in, type="password")
-        k_sec = st.text_input("API Secret (optional)", value=api_secret_in, type="password")
-        k_req = st.text_input("Request Token (optional)", value=req_token_in, type="password")
-        if st.button("Save Kite Credentials", use_container_width=True):
-            st.session_state["kite_api_key"] = k_api.strip()
-            st.session_state["kite_access_token"] = k_tok.strip()
-            st.session_state["kite_api_secret"] = k_sec.strip()
-            st.session_state["kite_request_token"] = k_req.strip()
-            st.cache_data.clear()
-            st.rerun()
-
-    st.divider()
-    st.header("🛡️ Loss Guardrails & Auto-Log")
-    allow_est_sizing = st.toggle(
-        "Allow Est. Prem. Sizing",
-        value=True,
-        help="Allows valid CE/PE signals to execute and log using standard Black-Scholes premiums when live Kite/NSE chain quotes are unavailable.",
-    )
-    enforce_session_gate = st.toggle(
-        "Enforce Timing Guardrail",
-        value=True,
-        help="Blocks active BUY during 09:15–09:25 open noise, 11:45–13:15 midday chop, or expiry-day after 14:15.",
-    )
-    log_to_pa = st.toggle(
-        "Push to Profit Analyser",
-        value=True,
-        help="Logs active CE/PE setups into Profit Analyser session data on each 5-min market-hours tick.",
-    )
-    force_outside = st.checkbox(
-        "Test recording outside market hours",
-        value=False,
-        help="Allow recording outside 09:15–15:30 IST while testing.",
-    )
-    if st.button("🔓 Reset Active Signal Latch", use_container_width=True):
-        st.session_state["active_nifty_latch"] = None
-        st.toast("Signal latch cleared — re-evaluating fresh confirmation.", icon="🔓")
-        st.rerun()
-
-# ---------------------------------------------------------
-# HEADER & LIVE REFRESH BAR
-# ---------------------------------------------------------
-head_col1, head_col2 = st.columns([3, 1.2])
-with head_col1:
-    st.title("⚡ Nifty Options Top Action, Greeks & Expiry Guide")
-    st.markdown(
-        "Confirmed **1H + Intraday MTF + Global Macro** NIFTY 50 options guide with **closed-candle hysteresis latching**, "
-        "**Delta & Theta decay metrics**, **₹5,000 profit / max-risk sizing**, and a **Kite-colored Option Chain**."
-    )
-
-with head_col2:
-    st.markdown("<br>", unsafe_allow_html=True)
-    r_col1, r_col2, r_col3 = st.columns([1.2, 1, 1])
-    with r_col1:
-        if st.button("🔄 Refresh", type="primary", use_container_width=True):
-            st.cache_data.clear()
-            st.toast("Refreshing Nifty, Greeks & Option Chain...", icon="⚡")
-            st.rerun()
-    with r_col2:
-        live_stream = st.toggle("Live (15s)", value=False)
-    with r_col3:
-        auto_refresh = st.toggle("Auto (60s)", value=False)
-    market_badge = "🟢 Market Open" if is_market_open else "🟡 Market Closed"
-    st.caption(f"{market_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
-
-st.markdown("---")
-
-# ---------------------------------------------------------
-# 1. CONTROLS (ACTIVE EXPIRY DATES, LOTS, PROFIT GOAL, EXPECTED PT MOVE)
-# ---------------------------------------------------------
-col_c1, col_c2, col_c3, col_c4, col_c5 = st.columns([1.8, 1.3, 1.2, 1.2, 1.2])
-
-with col_c1:
-    expiry_choice = st.selectbox("📅 Expiry Date", expiry_labels, index=0)
-
-with col_c2:
-    lot_multiplier = st.selectbox(
-        f"📦 Selected Lots (1 Lot = {LOT_SIZE})",
-        [
-            f"1 Lot ({LOT_SIZE} Qty)",
-            f"2 Lots ({LOT_SIZE * 2} Qty)",
-            f"4 Lots ({LOT_SIZE * 4} Qty)",
-            f"8 Lots ({LOT_SIZE * 8} Qty)",
-        ],
-        index=0,
-    )
-
-with col_c3:
-    profit_goal_rs = st.number_input(
-        "🎯 Profit Target (₹)", min_value=500, max_value=100000, value=5000, step=500
-    )
-
-with col_c4:
-    expected_pt_gain = st.number_input(
-        "📈 Expected Prem. Pt Gain", min_value=1.0, max_value=500.0, value=15.0, step=1.0
-    )
-
-with col_c5:
-    timeframe_choice = st.selectbox(
-        "⏱️ Chart Speed", ["15m (Intraday)", "5m (Quick Scalp)", "1h (Broader Move)"], index=0
-    )
-
-ltp_col1, ltp_col2 = st.columns([1.8, 1.5])
-with ltp_col1:
-    use_exact_ltp = st.checkbox(
-        "🎯 Apply Exact Option LTP from My Screen (₹0 — off = use nearest/estimated)",
-        value=False,
-    )
-with ltp_col2:
-    exact_ltp_input = st.number_input(
-        "Exact Option LTP (₹)",
-        min_value=0.05,
-        max_value=5000.0,
-        value=149.10,
-        step=0.05,
-    )
-
-with st.expander("📸 Paste or Upload Screenshot (For Your Current Screen Moment)", expanded=False):
-    pasted_screenshot = st.file_uploader(
-        "Paste (Ctrl+V / Cmd+V) or drag-and-drop your option chain / broker screenshot",
-        type=["png", "jpg", "jpeg", "webp"],
-        accept_multiple_files=False,
-        key="screenshot_paste_uploader",
-    )
-    if pasted_screenshot is not None:
-        st.image(
-            pasted_screenshot,
-            caption=f"Pasted Screenshot: {pasted_screenshot.name}",
-            use_container_width=True,
-        )
-
-selected_expiry_iso = label_to_iso[expiry_choice]
-selected_expiry_date = date.fromisoformat(selected_expiry_iso)
-days_to_expiry = max(0, (selected_expiry_date - now_ist.date()).days)
-
-qty_map = {
-    f"1 Lot ({LOT_SIZE} Qty)": LOT_SIZE,
-    f"2 Lots ({LOT_SIZE * 2} Qty)": LOT_SIZE * 2,
-    f"4 Lots ({LOT_SIZE * 4} Qty)": LOT_SIZE * 4,
-    f"8 Lots ({LOT_SIZE * 8} Qty)": LOT_SIZE * 8,
-}
-selected_qty = qty_map[lot_multiplier]
-
-tf_map = {
-    "15m (Intraday)": ("5d", "15m"),
-    "5m (Quick Scalp)": ("2d", "5m"),
-    "1h (Broader Move)": ("1mo", "1h"),
-}
-period_val, interval_val = tf_map[timeframe_choice]
-
-
-def build_kite_style_reference_chain(spot_ltp: float, dte: int, iv_pct: float):
-    """
-    Builds a Kite-style reference chain using pure standard Black-Scholes pricing,
-    Delta, and Theta around ATM (no artificial time-scale inflation).
-    """
-    atm = int(round(spot_ltp / 50) * 50)
-    strikes = [atm + offset * 50 for offset in range(-8, 12)]
-
-    rows = []
-    for k in strikes:
-        ce_g = compute_bs_greeks(spot_ltp, float(k), dte, "CE", iv_pct=iv_pct)
-        pe_g = compute_bs_greeks(spot_ltp, float(k), dte, "PE", iv_pct=iv_pct)
-
-        ce_oi_l = round(max(0.15, 180.0 * np.exp(-abs(k - (atm + 250)) / 350.0)), 2)
-        pe_oi_l = round(max(0.15, 180.0 * np.exp(-abs(k - (atm - 250)) / 350.0)), 2)
-        ce_chg_pct = round(-12.5 - ((k - atm) / 50.0) * 2.1, 2)
-        pe_chg_pct = round(14.2 - ((k - atm) / 50.0) * 1.5, 2)
-        ce_oi_chg_pct = round(45.0 - abs(k - (atm + 100)) * 0.15, 2)
-        pe_oi_chg_pct = round(38.0 - abs(k - (atm - 100)) * 0.15, 2)
-
-        rows.append({
-            "Call OI Chg %": ce_oi_chg_pct,
-            "OI (in lakhs)": ce_oi_l,
-            "CE Δ": ce_g["delta"],
-            "CE Θ/d": ce_g["theta_day"],
-            "Call Chg %": ce_chg_pct,
-            "Call LTP": ce_g["price"],
-            "Strike": k,
-            "Put LTP": pe_g["price"],
-            "Put Chg %": pe_chg_pct,
-            "PE Δ": pe_g["delta"],
-            "PE Θ/d": pe_g["theta_day"],
-            "Put OI (in lakhs)": pe_oi_l,
-            "Put OI Chg %": pe_oi_chg_pct,
-            "Is_ATM": k == atm,
-        })
-    return pd.DataFrame(rows)
-
-
-# ---------------------------------------------------------
-# 2. FREE NSE OPTION CHAIN CONNECTOR (FALLBACK WHEN KITE IS OFF)
-# ---------------------------------------------------------
-@st.cache_data(ttl=15)
-def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str, dte_days: int, iv_pct: float):
-    nse_oc_fn = None
     try:
-        from nsepython import nse_optionchain_scalar as _fn
-        nse_oc_fn = _fn
-    except ImportError:
+        sess = requests.Session()
+        sess.get("https://www.nseindia.com/option-chain", headers=headers, timeout=8)
+        resp = sess.get(
+            "https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY",
+            headers=headers,
+            timeout=10,
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, dict) and data.get("records", {}).get("data"):
+                return data
+    except Exception:
+        pass
+    return None
+
+
+@st.cache_data(ttl=20)
+def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str, dte_days: int, iv_pct: float):
+    oc_data = _fetch_nse_json_direct()
+    timestamp = datetime.now(IST_ZONE).strftime("%H:%M:%S IST")
+
+    if not oc_data:
+        nse_oc_fn = None
         try:
-            from nsepythonserver import nse_optionchain_scalar as _fn
+            from nsepython import nse_optionchain_scalar as _fn
             nse_oc_fn = _fn
         except ImportError:
+            try:
+                from nsepythonserver import nse_optionchain_scalar as _fn
+                nse_oc_fn = _fn
+            except ImportError:
+                return None
+        try:
+            oc_data, _, timestamp, _ = nse_oc_fn("NIFTY")
+        except Exception:
             return None
+
+    if not isinstance(oc_data, dict):
+        return None
 
     try:
-        oc_data, _, timestamp, _ = nse_oc_fn("NIFTY")
-        if not isinstance(oc_data, dict):
-            return None
-
         records = oc_data.get("records", {}).get("data", [])
         expiries = oc_data.get("records", {}).get("expiryDates", [])
         if not records or not expiries:
@@ -1066,7 +607,434 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str, dte_days: int,
 
 
 # ---------------------------------------------------------
-# 3. CONFIRMED MTF TREND, MACRO & HYSTERESIS ENGINE
+# TRACKER & PROFIT ANALYSER AUTO-RECORD HELPERS
+# ---------------------------------------------------------
+def _five_min_bucket(dt_ist: datetime) -> str:
+    floored_min = (dt_ist.minute // 5) * 5
+    return dt_ist.replace(minute=floored_min, second=0, microsecond=0).strftime("%Y-%m-%d %H:%M")
+
+
+def _load_tracker_df() -> pd.DataFrame:
+    if "market_tracker_df" in st.session_state and isinstance(st.session_state["market_tracker_df"], pd.DataFrame):
+        df = st.session_state["market_tracker_df"].copy()
+    elif TRACKER_CSV_PATH.exists():
+        df = pd.read_csv(TRACKER_CSV_PATH)
+    else:
+        df = pd.DataFrame(columns=TRACKER_COLUMNS)
+
+    for col in TRACKER_COLUMNS:
+        if col not in df.columns:
+            df[col] = None
+    return df[TRACKER_COLUMNS]
+
+
+def _sync_tracker_to_github(df: pd.DataFrame, commit_msg: str) -> bool:
+    try:
+        token = st.secrets.get("GITHUB_TOKEN")
+        repo = st.secrets.get("GITHUB_REPO", "keshavamurthy28/kk-ai-stock-agent-1")
+        branch = st.secrets.get("GITHUB_BRANCH", "main")
+        gh_path = st.secrets.get("GITHUB_TRACKER_PATH", "data/market_tracker_log.csv")
+    except Exception:
+        return False
+
+    if not token:
+        return False
+
+    url = f"https://api.github.com/repos/{repo}/contents/{gh_path}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+    }
+    sha = None
+    get_res = requests.get(url, headers=headers, params={"ref": branch}, timeout=10)
+    if get_res.status_code == 200:
+        sha = get_res.json().get("sha")
+
+    encoded = base64.b64encode(df.to_csv(index=False).encode("utf-8")).decode("utf-8")
+    payload: dict[str, Any] = {
+        "message": commit_msg,
+        "content": encoded,
+        "branch": branch,
+    }
+    if sha:
+        payload["sha"] = sha
+
+    put_res = requests.put(url, headers=headers, json=payload, timeout=15)
+    return put_res.status_code in (200, 201)
+
+
+def _sync_index_to_profit_analyser(
+    intel_data: dict,
+    is_actionable_buy: bool,
+    entry_p: float,
+    sl_p: float,
+    t1_p: float,
+    t2_p: float,
+    qty: int,
+    bucket: str,
+    log_to_ledger: bool,
+) -> None:
+    picks_store = st.session_state.setdefault("live_scanner_picks", {})
+
+    if is_actionable_buy and intel_data["OptType"] in ("CE", "PE"):
+        contract_sym = f"NIFTY_{intel_data['Strike']}_{intel_data['OptType']}"
+        picks_store["Index Options Layman Guide"] = [
+            {
+                "symbol": contract_sym,
+                "side": "BUY",
+                "entry": float(entry_p),
+                "sl": float(sl_p),
+                "t1": float(t1_p),
+                "t2": float(t2_p),
+                "qty": int(qty),
+                "expiry": intel_data["Expiry"],
+                "notes": (
+                    f"{intel_data['Verdict']} | Δ {intel_data['ActiveDelta']:+.2f} | "
+                    f"Θ/lot ₹{intel_data['ActiveThetaPerLot']:+.0f}/d"
+                ),
+            }
+        ]
+
+        if log_to_ledger:
+            trades = st.session_state.setdefault("profit_analyser_trades", [])
+            trade_id = f"{PAGE_KEY}_{bucket}_{contract_sym}"
+            existing_ids = {t.get("trade_id") for t in trades if isinstance(t, dict)}
+            if trade_id not in existing_ids:
+                trades.append(
+                    {
+                        "trade_id": trade_id,
+                        "recorded_at_ist": datetime.now(IST_ZONE).strftime("%Y-%m-%d %H:%M:%S"),
+                        "bucket_ist": bucket,
+                        "source_page": PAGE_KEY,
+                        "symbol": contract_sym,
+                        "side": "BUY",
+                        "qty": int(qty),
+                        "entry": float(entry_p),
+                        "sl": float(sl_p),
+                        "t1": float(t1_p),
+                        "t2": float(t2_p),
+                        "delta": float(intel_data["ActiveDelta"]),
+                        "theta_per_lot_day": float(intel_data["ActiveThetaPerLot"]),
+                        "spot": float(intel_data["Spot"]),
+                        "pcr": float(intel_data["PCR"]),
+                        "max_pain": float(intel_data["MaxPain"]),
+                        "status": "AUTO_TRACKED",
+                    }
+                )
+    else:
+        picks_store["Index Options Layman Guide"] = []
+
+
+def auto_record_index_snapshot(
+    intel_data: dict,
+    is_actionable_buy: bool,
+    entry_p: float,
+    sl_p: float,
+    t1_p: float,
+    t2_p: float,
+    qty: int,
+    force_outside_hours: bool = False,
+    log_to_profit_analyser: bool = True,
+) -> tuple[bool, str]:
+    now_z = datetime.now(IST_ZONE)
+    bucket = _five_min_bucket(now_z)
+    market_open_now = now_z.weekday() < 5 and dt_time(9, 15) <= now_z.time() <= dt_time(15, 30)
+
+    if not force_outside_hours and not market_open_now:
+        return False, f"Market closed (09:15–15:30 IST). Current IST: {now_z:%H:%M:%S}. No market-hours write."
+
+    symbol_tag = f"NIFTY_{intel_data['Strike']}_{intel_data['OptType']}"
+    df = _load_tracker_df()
+    duplicate = (
+        (df["bucket_ist"] == bucket)
+        & (df["page"] == PAGE_KEY)
+        & (df["symbol"] == symbol_tag)
+    ).any()
+
+    _sync_index_to_profit_analyser(
+        intel_data=intel_data,
+        is_actionable_buy=is_actionable_buy,
+        entry_p=entry_p,
+        sl_p=sl_p,
+        t1_p=t1_p,
+        t2_p=t2_p,
+        qty=qty,
+        bucket=bucket,
+        log_to_ledger=log_to_profit_analyser,
+    )
+
+    if duplicate:
+        return False, f"Already recorded `{symbol_tag}` for `{bucket} IST`."
+
+    new_row = pd.DataFrame(
+        [
+            {
+                "recorded_at_ist": now_z.strftime("%Y-%m-%d %H:%M:%S"),
+                "bucket_ist": bucket,
+                "page": PAGE_KEY,
+                "category": "Index & Options",
+                "symbol": symbol_tag,
+                "ltp": float(intel_data["Spot"]),
+                "change_pct": float(intel_data["Change"]),
+                "pcr": float(intel_data["PCR"]),
+                "max_pain": float(intel_data["MaxPain"]),
+                "verdict": intel_data["Verdict"],
+                "strike": int(intel_data["Strike"]),
+                "opt_type": intel_data["OptType"],
+                "entry": float(entry_p),
+                "sl": float(sl_p),
+                "t1": float(t1_p),
+                "t2": float(t2_p),
+                "source": intel_data["OCSource"],
+            }
+        ],
+        columns=TRACKER_COLUMNS,
+    )
+
+    updated = pd.concat([df, new_row], ignore_index=True)
+    TRACKER_CSV_PATH.parent.mkdir(parents=True, exist_ok=True)
+    updated.to_csv(TRACKER_CSV_PATH, index=False)
+    st.session_state["market_tracker_df"] = updated
+
+    synced_gh = _sync_tracker_to_github(
+        updated,
+        commit_msg=f"Auto-track {PAGE_KEY} | {symbol_tag} @ {bucket} IST",
+    )
+    gh_suffix = " + GitHub CSV" if synced_gh else ""
+    return True, f"Recorded `{symbol_tag}` for `{bucket} IST` to Tracker & Profit Analyser{gh_suffix}."
+
+
+# ---------------------------------------------------------
+# SIDEBAR: FREE DATA STATUS & GUARDRAIL CONTROLS
+# ---------------------------------------------------------
+active_expiries = get_active_nifty_expiries(now_ist.date().isoformat())
+expiry_labels = [item["label"] for item in active_expiries]
+label_to_iso = {item["label"]: item["iso"] for item in active_expiries}
+
+with st.sidebar:
+    st.header("🆓 Free Option Chain Sync")
+    api_key_in, access_token_in, api_secret_in, req_token_in = _get_kite_credentials()
+    kite_client, kite_auth_err, kite_profile = get_kite_client()
+
+    if st.session_state.get("pasted_kite_chain_text", "").strip():
+        st.success("Using Pasted Kite Web Option Chain (Free)")
+    elif kite_client is not None and kite_profile is not None:
+        st.success(f"Kite Connected ({kite_profile.get('user_name', '')})")
+    else:
+        st.info("100% Free Mode: Auto-fetching NSE India Option Chain + Copy-Paste Kite Web Chain supported (no paid API needed).")
+
+    with st.expander("Optional: Paid Kite API Token", expanded=False):
+        k_api = st.text_input("Kite API Key", value=api_key_in, type="password")
+        k_tok = st.text_input("Kite Access Token", value=access_token_in, type="password")
+        k_sec = st.text_input("API Secret (optional)", value=api_secret_in, type="password")
+        k_req = st.text_input("Request Token (optional)", value=req_token_in, type="password")
+        if st.button("Save Kite Credentials", use_container_width=True):
+            st.session_state["kite_api_key"] = k_api.strip()
+            st.session_state["kite_access_token"] = k_tok.strip()
+            st.session_state["kite_api_secret"] = k_sec.strip()
+            st.session_state["kite_request_token"] = k_req.strip()
+            st.cache_data.clear()
+            st.rerun()
+
+    st.divider()
+    st.header("🛡️ Loss Guardrails & Auto-Log")
+    allow_est_sizing = st.toggle(
+        "Allow Est. Prem. Sizing",
+        value=True,
+        help="Allows valid CE/PE signals to execute and log using standard Black-Scholes premiums when live NSE/pasted chain quotes are unavailable.",
+    )
+    enforce_session_gate = st.toggle(
+        "Enforce Timing Guardrail",
+        value=True,
+        help="Blocks active BUY during 09:15–09:25 open noise, 11:45–13:15 midday chop, or expiry-day after 14:15.",
+    )
+    log_to_pa = st.toggle(
+        "Push to Profit Analyser",
+        value=True,
+        help="Logs active CE/PE setups into Profit Analyser session data on each 5-min market-hours tick.",
+    )
+    force_outside = st.checkbox(
+        "Test recording outside market hours",
+        value=False,
+        help="Allow recording outside 09:15–15:30 IST while testing.",
+    )
+    if st.button("🔓 Reset Active Signal Latch", use_container_width=True):
+        st.session_state["active_nifty_latch"] = None
+        st.toast("Signal latch cleared — re-evaluating fresh confirmation.", icon="🔓")
+        st.rerun()
+
+# ---------------------------------------------------------
+# HEADER & LIVE REFRESH BAR
+# ---------------------------------------------------------
+head_col1, head_col2 = st.columns([3, 1.2])
+with head_col1:
+    st.title("⚡ Nifty Options Top Action, Greeks & Expiry Guide")
+    st.markdown(
+        "Confirmed **1H + Intraday MTF + Global Macro + Live OI Writing Guardrail** NIFTY 50 options guide "
+        "with **free NSE sync / Kite Web copy-paste**, **hysteresis latching**, and **Kite-colored Option Chain**."
+    )
+
+with head_col2:
+    st.markdown("<br>", unsafe_allow_html=True)
+    r_col1, r_col2, r_col3 = st.columns([1.2, 1, 1])
+    with r_col1:
+        if st.button("🔄 Refresh", type="primary", use_container_width=True):
+            st.cache_data.clear()
+            st.toast("Refreshing Nifty, Greeks & Option Chain...", icon="⚡")
+            st.rerun()
+    with r_col2:
+        live_stream = st.toggle("Live (15s)", value=False)
+    with r_col3:
+        auto_refresh = st.toggle("Auto (60s)", value=False)
+    market_badge = "🟢 Market Open" if is_market_open else "🟡 Market Closed"
+    st.caption(f"{market_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
+
+st.markdown("---")
+
+# ---------------------------------------------------------
+# 1. CONTROLS & FREE KITE WEB OPTION CHAIN COPY-PASTE BOX
+# ---------------------------------------------------------
+col_c1, col_c2, col_c3, col_c4, col_c5 = st.columns([1.8, 1.3, 1.2, 1.2, 1.2])
+
+with col_c1:
+    expiry_choice = st.selectbox("📅 Expiry Date", expiry_labels, index=0)
+
+with col_c2:
+    lot_multiplier = st.selectbox(
+        f"📦 Selected Lots (1 Lot = {LOT_SIZE})",
+        [
+            f"1 Lot ({LOT_SIZE} Qty)",
+            f"2 Lots ({LOT_SIZE * 2} Qty)",
+            f"4 Lots ({LOT_SIZE * 4} Qty)",
+            f"8 Lots ({LOT_SIZE * 8} Qty)",
+        ],
+        index=0,
+    )
+
+with col_c3:
+    profit_goal_rs = st.number_input(
+        "🎯 Profit Target (₹)", min_value=500, max_value=100000, value=5000, step=500
+    )
+
+with col_c4:
+    expected_pt_gain = st.number_input(
+        "📈 Expected Prem. Pt Gain", min_value=1.0, max_value=500.0, value=15.0, step=1.0
+    )
+
+with col_c5:
+    timeframe_choice = st.selectbox(
+        "⏱️ Chart Speed", ["15m (Intraday)", "5m (Quick Scalp)", "1h (Broader Move)"], index=0
+    )
+
+ltp_col1, ltp_col2 = st.columns([1.8, 1.5])
+with ltp_col1:
+    use_exact_ltp = st.checkbox(
+        "🎯 Apply Exact Option LTP from My Screen (₹0 — off = use NSE/Pasted/BS)",
+        value=False,
+    )
+with ltp_col2:
+    exact_ltp_input = st.number_input(
+        "Exact Option LTP (₹)",
+        min_value=0.05,
+        max_value=5000.0,
+        value=108.00,
+        step=0.05,
+    )
+
+with st.expander("📋 Paste Free Kite Web Option Chain Text (Ctrl+A → Ctrl+C from Kite) or Screenshot", expanded=False):
+    st.caption(
+        "**How to sync free in 3 seconds:** Open Kite Web → NIFTY Option Chain → press **Ctrl+A** then **Ctrl+C** → paste below. "
+        "It automatically reads every Call/Put LTP, Chg %, OI buildup, PCR & Max Pain."
+    )
+    pasted_chain_text = st.text_area(
+        "Paste Kite Option Chain text here",
+        value=st.session_state.get("pasted_kite_chain_text", ""),
+        height=110,
+        placeholder="Paste copied text from Kite Option Chain here (includes strikes, Call LTP, Put LTP, OI lakhs, PCR, Max Pain)...",
+        key="kite_chain_paste_box",
+    )
+    p_col1, p_col2 = st.columns([1, 1])
+    with p_col1:
+        if st.button("✅ Apply Pasted Option Chain", use_container_width=True):
+            st.session_state["pasted_kite_chain_text"] = pasted_chain_text
+            st.session_state["active_nifty_latch"] = None
+            st.rerun()
+    with p_col2:
+        if st.button("🗑️ Clear Pasted Chain (Use Auto NSE)", use_container_width=True):
+            st.session_state["pasted_kite_chain_text"] = ""
+            st.session_state["active_nifty_latch"] = None
+            st.rerun()
+
+    pasted_screenshot = st.file_uploader(
+        "Or upload/paste screenshot for reference",
+        type=["png", "jpg", "jpeg", "webp"],
+        accept_multiple_files=False,
+        key="screenshot_paste_uploader",
+    )
+    if pasted_screenshot is not None:
+        st.image(
+            pasted_screenshot,
+            caption=f"Pasted Screenshot: {pasted_screenshot.name}",
+            use_container_width=True,
+        )
+
+selected_expiry_iso = label_to_iso[expiry_choice]
+selected_expiry_date = date.fromisoformat(selected_expiry_iso)
+days_to_expiry = max(0, (selected_expiry_date - now_ist.date()).days)
+
+qty_map = {
+    f"1 Lot ({LOT_SIZE} Qty)": LOT_SIZE,
+    f"2 Lots ({LOT_SIZE * 2} Qty)": LOT_SIZE * 2,
+    f"4 Lots ({LOT_SIZE * 4} Qty)": LOT_SIZE * 4,
+    f"8 Lots ({LOT_SIZE * 8} Qty)": LOT_SIZE * 8,
+}
+selected_qty = qty_map[lot_multiplier]
+
+tf_map = {
+    "15m (Intraday)": ("5d", "15m"),
+    "5m (Quick Scalp)": ("2d", "5m"),
+    "1h (Broader Move)": ("1mo", "1h"),
+}
+period_val, interval_val = tf_map[timeframe_choice]
+
+
+def build_kite_style_reference_chain(spot_ltp: float, dte: int, iv_pct: float):
+    atm = int(round(spot_ltp / 50) * 50)
+    strikes = [atm + offset * 50 for offset in range(-8, 12)]
+
+    rows = []
+    for k in strikes:
+        ce_g = compute_bs_greeks(spot_ltp, float(k), dte, "CE", iv_pct=iv_pct)
+        pe_g = compute_bs_greeks(spot_ltp, float(k), dte, "PE", iv_pct=iv_pct)
+
+        ce_oi_l = round(max(0.15, 180.0 * np.exp(-abs(k - (atm + 250)) / 350.0)), 2)
+        pe_oi_l = round(max(0.15, 180.0 * np.exp(-abs(k - (atm - 250)) / 350.0)), 2)
+        ce_chg_pct = round(-12.5 - ((k - atm) / 50.0) * 2.1, 2)
+        pe_chg_pct = round(14.2 - ((k - atm) / 50.0) * 1.5, 2)
+        ce_oi_chg_pct = round(45.0 - abs(k - (atm + 100)) * 0.15, 2)
+        pe_oi_chg_pct = round(38.0 - abs(k - (atm - 100)) * 0.15, 2)
+
+        rows.append({
+            "Call OI Chg %": ce_oi_chg_pct,
+            "OI (in lakhs)": ce_oi_l,
+            "CE Δ": ce_g["delta"],
+            "CE Θ/d": ce_g["theta_day"],
+            "Call Chg %": ce_chg_pct,
+            "Call LTP": ce_g["price"],
+            "Strike": k,
+            "Put LTP": pe_g["price"],
+            "Put Chg %": pe_chg_pct,
+            "PE Δ": pe_g["delta"],
+            "PE Θ/d": pe_g["theta_day"],
+            "Put OI (in lakhs)": pe_oi_l,
+            "Put OI Chg %": pe_oi_chg_pct,
+            "Is_ATM": k == atm,
+        })
+    return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------
+# 2. CONFIRMED MTF TREND, MACRO, OI WRITING & HYSTERESIS ENGINE
 # ---------------------------------------------------------
 def _compute_adx(df: pd.DataFrame, period: int = 14) -> pd.Series:
     high, low, close = df["High"], df["Low"], df["Close"]
@@ -1087,7 +1055,6 @@ def _compute_adx(df: pd.DataFrame, period: int = 14) -> pd.Series:
 
 @st.cache_data(ttl=120)
 def fetch_global_macro_bias() -> dict[str, Any]:
-    """Checks S&P 500, Nasdaq, USD/INR & India VIX to prevent counter-global traps."""
     tickers = {"SP500": "^GSPC", "NASDAQ": "^IXIC", "USDINR": "USDINR=X", "VIX": "^INDIAVIX"}
     changes: dict[str, float] = {}
     for label, sym in tickers.items():
@@ -1132,6 +1099,7 @@ def fetch_predictive_nifty_engine(
     interval: str,
     kite_api_key: str,
     kite_access_token: str,
+    pasted_chain_raw: str,
 ):
     nifty = yf.Ticker("^NSEI")
     vix = yf.Ticker("^INDIAVIX")
@@ -1154,7 +1122,7 @@ def fetch_predictive_nifty_engine(
     spot_chg = round(((spot_ltp - prev_day_close) / prev_day_close) * 100, 2)
     current_vix = round(float(df_vix["Close"].iloc[-1]), 2) if not df_vix.empty else 15.50
 
-    # Intraday indicators evaluated on LAST COMPLETED CANDLE (iloc[-2]) to prevent mid-bar flips
+    # Closed candle (-2) indicators to eliminate mid-bar flipping
     df["EMA9"] = df["Close"].ewm(span=9, adjust=False).mean()
     df["EMA20"] = df["Close"].ewm(span=20, adjust=False).mean()
     df["EMA50"] = df["Close"].ewm(span=50, adjust=False).mean()
@@ -1192,7 +1160,6 @@ def fetch_predictive_nifty_engine(
     hist_prev = float(df["MACD_Hist"].iloc[-3])
     adx_now = float(df["ADX"].iloc[-2])
 
-    # 1-Hour Higher Timeframe Trend Filter (blocks fighting the 1H trend)
     htf_bias = "NEUTRAL"
     if df_1h is not None and len(df_1h) >= 30:
         h_ema20 = float(df_1h["Close"].ewm(span=20, adjust=False).mean().iloc[-2])
@@ -1203,7 +1170,6 @@ def fetch_predictive_nifty_engine(
         elif h_close < h_ema20 and h_ema20 <= h_ema50:
             htf_bias = "BEARISH"
 
-    # Fixed Structural Support & Resistance (Previous Day High/Low + Today High/Low)
     today_date = df.index[-1].date()
     today_df = df[df.index.date == today_date]
     prev_df = df[df.index.date < today_date]
@@ -1229,10 +1195,8 @@ def fetch_predictive_nifty_engine(
         reasons.append("EMAs aligned DOWN")
     elif df["EMA9"].iloc[-2] > df["EMA20"].iloc[-2]:
         score += 15
-        reasons.append("9 EMA above 20 EMA")
     else:
         score -= 15
-        reasons.append("9 EMA below 20 EMA")
 
     if above_vwap:
         score += 20
@@ -1243,10 +1207,8 @@ def fetch_predictive_nifty_engine(
 
     if latest_rsi > 56 and rsi_slope > 0:
         score += 20
-        reasons.append(f"RSI {latest_rsi:.0f} rising")
     elif latest_rsi < 44 and rsi_slope < 0:
         score -= 20
-        reasons.append(f"RSI {latest_rsi:.0f} falling")
     elif rsi_slope > 3:
         score += 10
     elif rsi_slope < -3:
@@ -1254,10 +1216,8 @@ def fetch_predictive_nifty_engine(
 
     if hist_now > 0 and hist_now > hist_prev:
         score += 20
-        reasons.append("MACD expanding up")
     elif hist_now < 0 and hist_now < hist_prev:
         score -= 20
-        reasons.append("MACD expanding down")
     elif hist_now > hist_prev:
         score += 5
     else:
@@ -1269,39 +1229,29 @@ def fetch_predictive_nifty_engine(
         score -= 15
 
     atm_strike = int(round(spot_ltp / 50) * 50)
-    kite_oc, kite_oc_err = fetch_kite_option_chain(
-        spot_ltp, expiry_iso, kite_api_key, kite_access_token, dte_days=dte, iv_pct=current_vix
-    )
-    nse_oc = None if kite_oc else fetch_live_nse_option_chain(
+    # Priority 1: User's Free Pasted Kite Web Option Chain
+    pasted_oc = parse_pasted_kite_option_chain(pasted_chain_raw, spot_ltp, dte_days=dte, iv_pct=current_vix)
+    # Priority 2: Free Direct NSE Option Chain
+    nse_oc = None if pasted_oc else fetch_live_nse_option_chain(
         spot_ltp, expiry_iso, dte_days=dte, iv_pct=current_vix
     )
 
-    if kite_oc:
-        pcr = kite_oc["PCR"]
-        max_pain = kite_oc["MaxPain"]
-        rec_strike = kite_oc["ATMStrike"]
-        live_ce_prem = kite_oc["CE_LTP"]
-        live_pe_prem = kite_oc["PE_LTP"]
-        oc_source = f"Live Kite ({kite_oc['ExpiryUsed']})"
+    active_oc = pasted_oc or nse_oc
+    if active_oc:
+        pcr = active_oc["PCR"]
+        max_pain = active_oc["MaxPain"]
+        rec_strike = active_oc["ATMStrike"]
+        live_ce_prem = active_oc["CE_LTP"]
+        live_pe_prem = active_oc["PE_LTP"]
+        oc_source = (
+            "Free Pasted Kite Web Chain"
+            if pasted_oc
+            else f"Free Live NSE ({active_oc['ExpiryUsed']})"
+        )
         is_live_oc = True
-        chain_df = kite_oc["ChainDF"]
-        ce_delta, ce_theta = kite_oc["CE_Delta"], kite_oc["CE_Theta"]
-        pe_delta, pe_theta = kite_oc["PE_Delta"], kite_oc["PE_Theta"]
-        if pcr >= 1.15:
-            score += 10
-        elif pcr <= 0.70:
-            score -= 10
-    elif nse_oc:
-        pcr = nse_oc["PCR"]
-        max_pain = nse_oc["MaxPain"]
-        rec_strike = nse_oc["ATMStrike"]
-        live_ce_prem = nse_oc["CE_LTP"]
-        live_pe_prem = nse_oc["PE_LTP"]
-        oc_source = f"Live NSE ({nse_oc['ExpiryUsed']})"
-        is_live_oc = True
-        chain_df = nse_oc["ChainDF"]
-        ce_delta, ce_theta = nse_oc["CE_Delta"], nse_oc["CE_Theta"]
-        pe_delta, pe_theta = nse_oc["PE_Delta"], nse_oc["PE_Theta"]
+        chain_df = active_oc["ChainDF"]
+        ce_delta, ce_theta = active_oc["CE_Delta"], active_oc["CE_Theta"]
+        pe_delta, pe_theta = active_oc["PE_Delta"], active_oc["PE_Theta"]
         if pcr >= 1.15:
             score += 10
         elif pcr <= 0.70:
@@ -1317,13 +1267,39 @@ def fetch_predictive_nifty_engine(
         live_pe_prem = pe_g["price"]
         ce_delta, ce_theta = ce_g["delta"], ce_g["theta_day"]
         pe_delta, pe_theta = pe_g["delta"], pe_g["theta_day"]
-        oc_source = (
-            f"Standard BS Reference ({kite_oc_err})"
-            if kite_oc_err
-            else "Standard BS Reference (Verify on Kite)"
-        )
+        oc_source = "Standard BS Reference (Paste Kite Chain above for live OI)"
         is_live_oc = False
         chain_df = ref_df
+
+    # INSTITUTIONAL OI WRITING & MAX PAIN PINNING GUARDRAIL
+    oc_ce_blocked = ""
+    oc_pe_blocked = ""
+    if is_live_oc and not chain_df.empty:
+        atm_rows = chain_df[chain_df["Strike"] == rec_strike]
+        if not atm_rows.empty:
+            r0 = atm_rows.iloc[0]
+            ce_ltp_chg = float(r0.get("Call Chg %", 0.0))
+            pe_ltp_chg = float(r0.get("Put Chg %", 0.0))
+            ce_oi_chg = float(r0.get("Call OI Chg %", 0.0))
+            pe_oi_chg = float(r0.get("Put OI Chg %", 0.0))
+
+            if ce_ltp_chg < -10.0 and pe_ltp_chg < -10.0 and abs(spot_ltp - max_pain) <= 35.0:
+                pin_msg = (
+                    f"Max Pain Pin @ ₹{max_pain:,.0f} (CE {ce_ltp_chg:+.1f}%, PE {pe_ltp_chg:+.1f}% straddle decay)"
+                )
+                oc_ce_blocked = pin_msg
+                oc_pe_blocked = pin_msg
+            elif ce_ltp_chg < -5.0 and ce_oi_chg > 20.0:
+                score -= 25
+                oc_ce_blocked = (
+                    f"Heavy Call Writing at {rec_strike} CE (LTP {ce_ltp_chg:+.1f}%, OI {ce_oi_chg:+.1f}%)"
+                )
+
+            if not oc_pe_blocked and pe_ltp_chg < -5.0 and pe_oi_chg > 20.0:
+                score += 25
+                oc_pe_blocked = (
+                    f"Heavy Put Writing at {rec_strike} PE (LTP {pe_ltp_chg:+.1f}%, OI {pe_oi_chg:+.1f}%)"
+                )
 
     score = max(-100, min(100, int(score)))
     dist_up_pts = round(resistance_level - spot_ltp, 1)
@@ -1339,10 +1315,11 @@ def fetch_predictive_nifty_engine(
         "ADX": round(adx_now, 1),
         "HTFBias": htf_bias,
         "MacroSummary": macro["summary"],
+        "OCCEBlocked": oc_ce_blocked,
+        "OCPEBlocked": oc_pe_blocked,
         "PCR": pcr,
         "MaxPain": max_pain,
         "OCSource": oc_source,
-        "KiteOCError": kite_oc_err,
         "IsLiveOC": is_live_oc,
         "RSI": round(latest_rsi, 1),
         "RSISlope": rsi_slope,
@@ -1366,10 +1343,6 @@ def fetch_predictive_nifty_engine(
 
 
 def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
-    """
-    Applies hysteresis latching outside @st.cache_data so an active confirmed CE/PE trade
-    holds steady until momentum drops past HOLD_EXIT_SCORE (±20) or hits a structural wall.
-    """
     score = intel["Score"]
     above_vwap = intel["AboveVWAP"]
     below_vwap = intel["BelowVWAP"]
@@ -1378,6 +1351,8 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
     dist_up_pts = intel["DistUp"]
     dist_down_pts = intel["DistDown"]
     rec_strike = intel["ATMStrike"]
+    oc_ce_blocked = intel.get("OCCEBlocked", "")
+    oc_pe_blocked = intel.get("OCPEBlocked", "")
 
     prev_latch = st.session_state.get("active_nifty_latch")
     guardrail_block = ""
@@ -1390,6 +1365,7 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
     elif (
         prev_latch
         and prev_latch.get("opt_type") == "CE"
+        and not oc_ce_blocked
         and score >= HOLD_EXIT_SCORE
         and above_vwap
         and htf_bias != "BEARISH"
@@ -1400,6 +1376,7 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
     elif (
         prev_latch
         and prev_latch.get("opt_type") == "PE"
+        and not oc_pe_blocked
         and score <= -HOLD_EXIT_SCORE
         and below_vwap
         and htf_bias != "BULLISH"
@@ -1409,6 +1386,7 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
         latched_note = f" [LATCHED PE @ {rec_strike}]"
     elif (
         score >= MIN_CONVICTION_SCORE
+        and not oc_ce_blocked
         and above_vwap
         and htf_bias == "BULLISH"
         and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS
@@ -1417,6 +1395,7 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
         st.session_state["active_nifty_latch"] = {"opt_type": "CE", "strike": rec_strike}
     elif (
         score <= -MIN_CONVICTION_SCORE
+        and not oc_pe_blocked
         and below_vwap
         and htf_bias == "BEARISH"
         and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS
@@ -1426,7 +1405,11 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
     else:
         st.session_state["active_nifty_latch"] = None
         opt_type = "WAIT"
-        if htf_bias == "NEUTRAL":
+        if oc_ce_blocked and score >= 0:
+            guardrail_block = oc_ce_blocked
+        elif oc_pe_blocked and score < 0:
+            guardrail_block = oc_pe_blocked
+        elif htf_bias == "NEUTRAL":
             guardrail_block = "1H Trend Neutral (EMA20/50 flat — waiting for 1H confirmation)"
         elif score > 0 and htf_bias == "BEARISH":
             guardrail_block = "Timeframe Conflict: Intraday bounce against Bearish 1H trend"
@@ -1515,7 +1498,6 @@ def style_action_tables(top_df: pd.DataFrame, price_df: pd.DataFrame, is_buy_sig
 
 
 def render_kite_colored_chain(df: pd.DataFrame):
-    """Renders a Kite-matched dark option chain with Delta & Theta columns and ATM row highlight."""
     display_df = pd.DataFrame({
         "OI (in lakhs)": df.apply(
             lambda r: f"{r['Call OI Chg %']:+.2f}%  {r['OI (in lakhs)']:.2f}", axis=1
@@ -1607,6 +1589,7 @@ raw_intel = fetch_predictive_nifty_engine(
     interval_val,
     api_key_in,
     access_token_in,
+    st.session_state.get("pasted_kite_chain_text", ""),
 )
 
 if not raw_intel:
@@ -1627,7 +1610,7 @@ else:
     else:
         entry_p = max(float(intel["Entry"]), 0.01)
 
-    sl_p = round(entry_p * 0.80, 2)  # 20% stop-loss cap
+    sl_p = round(entry_p * 0.80, 2)
     sl_pct = ((sl_p - entry_p) / entry_p) * 100.0
 
     abs_delta = max(abs(float(intel["ActiveDelta"])), 0.15)
@@ -1659,7 +1642,7 @@ else:
     if enforce_session_gate and not session_ok:
         block_reasons.append(session_msg)
     if not has_price_authority:
-        block_reasons.append("No live Kite/NSE chain—enter Exact LTP or enable 'Allow Est. Prem. Sizing'")
+        block_reasons.append("No live NSE/Pasted chain—paste Kite Chain or enable 'Allow Est. Prem. Sizing'")
     effective_verdict = (
         intel["Verdict"]
         if is_buy_signal
@@ -1669,7 +1652,6 @@ else:
     intel_for_sync = dict(intel)
     intel_for_sync["Verdict"] = effective_verdict
 
-    # 5-minute open-page auto-recording fragment into Tracker & Profit Analyser
     def _run_index_auto_record() -> None:
         recorded, status_msg = auto_record_index_snapshot(
             intel_data=intel_for_sync,
@@ -1700,8 +1682,8 @@ else:
         st.warning(f"🛡️ **Loss Guardrail Active:** {' • '.join(block_reasons)}")
     elif is_buy_signal and not intel["IsLiveOC"] and not use_exact_ltp:
         st.info(
-            "ℹ️ **Standard Black-Scholes Premium Mode:** Signal is active using standard BS estimated LTP "
-            f"(₹{entry_p:.2f} at VIX {intel['VIX']:.1f}%). Verify exact LTP on Kite or check **Apply Exact Option LTP** above."
+            "ℹ️ **Standard Black-Scholes Premium Mode:** Open **Paste Free Kite Web Option Chain Text** above and paste your Kite Option Chain "
+            "(Ctrl+A → Ctrl+C) so live Call/Put OI & premiums are verified."
         )
 
     st.markdown("### 🎯 Top Action Table: What to Trade, Delta/Theta, Lots Needed & Exit Rules")
