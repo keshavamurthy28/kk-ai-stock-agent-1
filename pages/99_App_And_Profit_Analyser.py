@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import yfinance as yf
 
 from utils.auto_end_recorder import (
     _fetch_ledger_from_github,
@@ -21,8 +22,8 @@ from utils.auto_end_recorder import (
     canonical_page_name,
     end_of_page_auto_record,
     evaluate_target_progress,
-    fetch_latest_prices_for_trades,
 )
+from utils.pick_ledger import load_ledger as load_pick_click_ledger
 
 st.set_page_config(
     page_title="Permanent Ledger & Target Accuracy Analyser",
@@ -53,6 +54,11 @@ def _safe_int(val: Any, default: int = LOT_SIZE) -> int:
     return int(num) if pd.notna(num) and num > 0 else default
 
 
+def _is_option_symbol(sym: str) -> bool:
+    s = str(sym or "").upper().strip()
+    return s.endswith("_CE") or s.endswith("_PE") or s.endswith("CE") or s.endswith("PE")
+
+
 def _is_valid_symbol(sym: str) -> bool:
     s = str(sym or "").strip().upper()
     if s in IGNORE_TOKENS or len(s) < 2:
@@ -66,7 +72,8 @@ def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
     for field in ("recorded_at_ist", "bucket_ist", "date", "timestamp"):
         val = trade.get(field)
         if val is not None and str(val).strip() != "":
-            ts = pd.to_datetime(str(val).strip(), errors="coerce")
+            clean_v = str(val).replace(" IST", "").strip()
+            ts = pd.to_datetime(clean_v, errors="coerce")
             if pd.notna(ts):
                 if ts.tzinfo is None:
                     return ts.tz_localize(IST_ZONE)
@@ -74,58 +81,127 @@ def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
     return pd.NaT
 
 
-def _promote_tracker_and_session_setups(
+def _fetch_safe_live_prices(
+    trades: list[dict[str, Any]],
+    tracker_df: pd.DataFrame,
+) -> dict[str, float]:
+    """Fetches live NSE prices via yfinance while blocking Nifty Spot prices from overwriting option premiums."""
+    px_map: dict[str, float] = {}
+
+    if tracker_df is not None and not tracker_df.empty:
+        for _, r in tracker_df.iterrows():
+            sym = str(r.get("symbol") or r.get("Symbol") or "").strip().upper()
+            px = _safe_float(r.get("last_observed_px") or r.get("ltp") or r.get("entry"), 0.0)
+            if sym and px > 0:
+                if _is_option_symbol(sym) and px > 5000:
+                    continue
+                px_map[sym] = px
+
+    equity_syms = sorted({
+        str(t.get("symbol", "")).strip().upper()
+        for t in trades
+        if t.get("symbol")
+        and not _is_option_symbol(str(t.get("symbol", "")))
+        and str(t.get("status", "")).upper() in ("OPEN", "AUTO_TRACKED")
+    })
+
+    if equity_syms:
+        try:
+            yf_tickers = [s if (s.endswith(".NS") or s.endswith(".BO") or s.startswith("^")) else f"{s}.NS" for s in equity_syms]
+            data = yf.download(yf_tickers, period="1d", interval="5m", progress=False, threads=True)
+            if not data.empty and "Close" in data:
+                close_df = data["Close"]
+                if isinstance(close_df, pd.Series):
+                    s_clean = close_df.dropna()
+                    if not s_clean.empty:
+                        px_map[equity_syms[0]] = round(float(s_clean.iloc[-1]), 2)
+                else:
+                    for raw_sym, yf_sym in zip(equity_syms, yf_tickers):
+                        if yf_sym in close_df.columns:
+                            s_clean = close_df[yf_sym].dropna()
+                            if not s_clean.empty:
+                                px_map[raw_sym] = round(float(s_clean.iloc[-1]), 2)
+        except Exception:
+            pass
+
+    return px_map
+
+
+def _promote_all_sources_to_ledger(
     trades: list[dict[str, Any]],
     tracker_df: pd.DataFrame,
     default_lots: int = 1,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Convert any triggered stocks/options in market_tracker_log.csv and session_state into permanent ledger rows."""
+    """Unifies picks from pick_click_ledger.csv, market_tracker_log.csv, and session_state into permanent ledger."""
     candidates: list[dict[str, Any]] = []
     qty_default = max(int(default_lots), 1) * LOT_SIZE
 
-    # 1. Pull from raw tracker log CSV (all pages)
+    # SOURCE 1: data_ledger/pick_click_ledger.csv (from utils/pick_ledger.py)
+    pick_df = load_pick_click_ledger()
+    if pick_df is not None and not pick_df.empty:
+        for _, row in pick_df.iterrows():
+            sym = str(row.get("symbol") or "").strip().upper()
+            if not _is_valid_symbol(sym):
+                continue
+            entry = _safe_float(row.get("entry_price"), 0.0)
+            if entry <= 0:
+                continue
+            pg = canonical_page_name(str(row.get("module") or "Scanner_Module"))
+            ts_raw = str(row.get("logged_at_ist") or _now_ist().strftime("%Y-%m-%d %H:%M:%S")).replace(" IST", "").strip()
+            date_tag = str(row.get("session_date") or ts_raw[:10]).replace("-", "")
+            side = str(row.get("side") or "BUY").upper()
+            is_short = "SELL" in side or "SHORT" in side
+            sl = _safe_float(row.get("stop_loss"), 0.0) or round(entry * (1.02 if is_short else 0.98), 2)
+            t1 = _safe_float(row.get("target_1"), 0.0) or round(entry * (0.97 if is_short else 1.03), 2)
+            t2 = _safe_float(row.get("target_2"), 0.0) or round(entry * (0.94 if is_short else 1.06), 2)
+
+            candidates.append({
+                "trade_id": f"PKL_{date_tag}_{pg}_{sym}",
+                "recorded_at_ist": ts_raw,
+                "bucket_ist": ts_raw[:16],
+                "source_page": pg,
+                "symbol": sym,
+                "side": "SELL" if is_short else "BUY",
+                "qty": qty_default,
+                "entry": entry,
+                "sl": sl,
+                "t1": t1,
+                "t2": t2,
+                "last_observed_px": entry,
+                "max_seen_px": entry,
+                "min_seen_px": entry,
+                "t1_hit": False,
+                "t2_hit": False,
+                "sl_hit": False,
+                "target_status": "PENDING_TARGET",
+                "status": "AUTO_TRACKED",
+                "exit_price": None,
+                "notes": str(row.get("notes") or f"Auto-captured from {pg}"),
+            })
+
+    # SOURCE 2: market_tracker_log.csv (from utils/auto_end_recorder.py)
     if tracker_df is not None and not tracker_df.empty:
         for _, row in tracker_df.iterrows():
             sym = str(
-                row.get("symbol")
-                or row.get("ticker")
-                or row.get("stock")
-                or row.get("Symbol")
-                or ""
+                row.get("symbol") or row.get("ticker") or row.get("stock") or row.get("Symbol") or ""
             ).strip().upper()
             if not _is_valid_symbol(sym):
                 continue
-
             pg = canonical_page_name(
                 str(row.get("source_page") or row.get("page") or row.get("Page") or "Scanner_Page")
             )
             ts_raw = str(
-                row.get("recorded_at_ist")
-                or row.get("bucket_ist")
-                or row.get("timestamp")
-                or _now_ist().strftime("%Y-%m-%d %H:%M:%S")
+                row.get("recorded_at_ist") or row.get("bucket_ist") or row.get("timestamp") or _now_ist().strftime("%Y-%m-%d %H:%M:%S")
             ).strip()
             date_tag = ts_raw[:10].replace("-", "") or _now_ist().strftime("%Y%m%d")
-
             entry = _safe_float(row.get("entry") or row.get("price") or row.get("ltp"), 0.0)
             if entry <= 0:
                 continue
-
             side = str(row.get("side") or row.get("signal") or row.get("action") or "BUY").upper()
             is_short = "SELL" in side or "SHORT" in side
-
-            sl = _safe_float(row.get("sl") or row.get("stop_loss"), 0.0)
-            t1 = _safe_float(row.get("t1") or row.get("target_1") or row.get("target"), 0.0)
-            t2 = _safe_float(row.get("t2") or row.get("target_2"), 0.0)
-
-            # Default intraday stock/option bands if page only logged entry price
-            if sl <= 0:
-                sl = round(entry * (1.02 if is_short else 0.98), 2)
-            if t1 <= 0:
-                t1 = round(entry * (0.97 if is_short else 1.03), 2)
-            if t2 <= 0:
-                t2 = round(entry * (0.94 if is_short else 1.06), 2)
-
+            sl = _safe_float(row.get("sl") or row.get("stop_loss"), 0.0) or round(entry * (1.02 if is_short else 0.98), 2)
+            t1 = _safe_float(row.get("t1") or row.get("target_1") or row.get("target"), 0.0) or round(entry * (0.97 if is_short else 1.03), 2)
+            t2 = _safe_float(row.get("t2") or row.get("target_2"), 0.0) or round(entry * (0.94 if is_short else 1.06), 2)
             tid = str(row.get("trade_id") or f"TRK_{date_tag}_{pg}_{sym}")
 
             candidates.append({
@@ -152,7 +228,7 @@ def _promote_tracker_and_session_setups(
                 "notes": str(row.get("notes") or row.get("reason") or f"Auto-captured from {pg}"),
             })
 
-    # 2. Pull from live_scanner_picks in Streamlit session_state
+    # SOURCE 3: live_scanner_picks in Streamlit session_state
     live_picks = st.session_state.get("live_scanner_picks", {})
     if isinstance(live_picks, dict):
         for page_key, items in live_picks.items():
@@ -224,7 +300,6 @@ def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
         return 0.0
 
     px_used = _safe_float(exit_px, 0.0)
-
     if px_used <= 0:
         if status == "SL_HIT":
             px_used = sl
@@ -543,16 +618,16 @@ if pull_gh_clicked or first_load_pull:
 
 tracker_df = _load_tracker_df()
 
-# BRIDGE: Promote all triggered stocks/options from tracker_df & live_scanner_picks into permanent ledger
+# BRIDGE: Promote all triggered stocks/options from pick_click_ledger, tracker_df & live_scanner_picks
 promoted_count = 0
 if auto_promote:
-    trades, promoted_count = _promote_tracker_and_session_setups(
+    trades, promoted_count = _promote_all_sources_to_ledger(
         trades=trades,
         tracker_df=tracker_df,
         default_lots=default_lots,
     )
 
-fetched_px_map = fetch_latest_prices_for_trades(trades, tracker_df) if (auto_fetch_px and trades) else {}
+fetched_px_map = _fetch_safe_live_prices(trades, tracker_df) if (auto_fetch_px and trades) else {}
 
 trades, eval_changed = evaluate_target_progress(
     trades=trades,
