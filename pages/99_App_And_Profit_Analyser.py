@@ -43,6 +43,16 @@ def _is_market_open_ist(dt_ist: datetime) -> bool:
     return dt_ist.weekday() < 5 and dt_time(9, 15) <= dt_ist.time() <= dt_time(15, 30)
 
 
+def _safe_float(val: Any, default: float = 0.0) -> float:
+    num = pd.to_numeric(val, errors="coerce")
+    return float(num) if pd.notna(num) else default
+
+
+def _safe_int(val: Any, default: int = LOT_SIZE) -> int:
+    num = pd.to_numeric(val, errors="coerce")
+    return int(num) if pd.notna(num) and num > 0 else default
+
+
 def _is_valid_symbol(sym: str) -> bool:
     s = str(sym or "").strip().upper()
     if s in IGNORE_TOKENS or len(s) < 2:
@@ -97,16 +107,16 @@ def _promote_tracker_and_session_setups(
             ).strip()
             date_tag = ts_raw[:10].replace("-", "") or _now_ist().strftime("%Y%m%d")
 
-            entry = float(pd.to_numeric(row.get("entry") or row.get("price") or row.get("ltp") or 0.0, errors="coerce") or 0.0)
+            entry = _safe_float(row.get("entry") or row.get("price") or row.get("ltp"), 0.0)
             if entry <= 0:
                 continue
 
             side = str(row.get("side") or row.get("signal") or row.get("action") or "BUY").upper()
             is_short = "SELL" in side or "SHORT" in side
 
-            sl = float(pd.to_numeric(row.get("sl") or row.get("stop_loss") or 0.0, errors="coerce") or 0.0)
-            t1 = float(pd.to_numeric(row.get("t1") or row.get("target_1") or row.get("target") or 0.0, errors="coerce") or 0.0)
-            t2 = float(pd.to_numeric(row.get("t2") or row.get("target_2") or 0.0, errors="coerce") or 0.0)
+            sl = _safe_float(row.get("sl") or row.get("stop_loss"), 0.0)
+            t1 = _safe_float(row.get("t1") or row.get("target_1") or row.get("target"), 0.0)
+            t2 = _safe_float(row.get("t2") or row.get("target_2"), 0.0)
 
             # Default intraday stock/option bands if page only logged entry price
             if sl <= 0:
@@ -116,7 +126,6 @@ def _promote_tracker_and_session_setups(
             if t2 <= 0:
                 t2 = round(entry * (0.94 if is_short else 1.06), 2)
 
-            # One unique trade_id per Page + Symbol + Date so intraday refreshes update rather than duplicate
             tid = str(row.get("trade_id") or f"TRK_{date_tag}_{pg}_{sym}")
 
             candidates.append({
@@ -126,7 +135,7 @@ def _promote_tracker_and_session_setups(
                 "source_page": pg,
                 "symbol": sym,
                 "side": "SELL" if is_short else "BUY",
-                "qty": int(pd.to_numeric(row.get("qty"), errors="coerce") or qty_default),
+                "qty": _safe_int(row.get("qty"), qty_default),
                 "entry": entry,
                 "sl": sl,
                 "t1": t1,
@@ -156,16 +165,16 @@ def _promote_tracker_and_session_setups(
                 sym = str(item.get("symbol") or item.get("ticker") or "").strip().upper()
                 if not _is_valid_symbol(sym):
                     continue
-                entry = float(item.get("entry") or item.get("ltp") or item.get("price") or 0.0)
+                entry = _safe_float(item.get("entry") or item.get("ltp") or item.get("price"), 0.0)
                 if entry <= 0:
                     continue
                 ts_raw = str(item.get("recorded_at_ist") or _now_ist().strftime("%Y-%m-%d %H:%M:%S"))
                 date_tag = ts_raw[:10].replace("-", "")
                 side = str(item.get("side") or "BUY").upper()
                 is_short = "SELL" in side or "SHORT" in side
-                sl = float(item.get("sl") or round(entry * (1.02 if is_short else 0.98), 2))
-                t1 = float(item.get("t1") or round(entry * (0.97 if is_short else 1.03), 2))
-                t2 = float(item.get("t2") or round(entry * (0.94 if is_short else 1.06), 2))
+                sl = _safe_float(item.get("sl"), round(entry * (1.02 if is_short else 0.98), 2))
+                t1 = _safe_float(item.get("t1"), round(entry * (0.97 if is_short else 1.03), 2))
+                t2 = _safe_float(item.get("t2"), round(entry * (0.94 if is_short else 1.06), 2))
 
                 candidates.append({
                     "trade_id": str(item.get("trade_id") or f"LIVE_{date_tag}_{pg}_{sym}"),
@@ -174,7 +183,7 @@ def _promote_tracker_and_session_setups(
                     "source_page": pg,
                     "symbol": sym,
                     "side": "SELL" if is_short else "BUY",
-                    "qty": int(item.get("qty") or qty_default),
+                    "qty": _safe_int(item.get("qty"), qty_default),
                     "entry": entry,
                     "sl": sl,
                     "t1": t1,
@@ -202,11 +211,11 @@ def _promote_tracker_and_session_setups(
 
 def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
     status = str(trade.get("status", "OPEN")).upper()
-    qty = max(int(float(trade.get("qty", LOT_SIZE) or LOT_SIZE)), 1)
-    entry = float(trade.get("entry", 0.0) or 0.0)
-    sl = float(trade.get("sl", entry * 0.98) or entry * 0.98)
-    t1 = float(trade.get("t1", entry * 1.03) or entry * 1.03)
-    t2 = float(trade.get("t2", entry * 1.06) or entry * 1.06)
+    qty = max(_safe_int(trade.get("qty"), LOT_SIZE), 1)
+    entry = _safe_float(trade.get("entry"), 0.0)
+    sl = _safe_float(trade.get("sl"), entry * 0.98)
+    t1 = _safe_float(trade.get("t1"), entry * 1.03)
+    t2 = _safe_float(trade.get("t2"), entry * 1.06)
     side = str(trade.get("side", "BUY")).upper()
     is_short = "SELL" in side or "SHORT" in side
     exit_px = trade.get("exit_price")
@@ -214,12 +223,7 @@ def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
     if status in ("OPEN", "AUTO_TRACKED", "SKIPPED"):
         return 0.0
 
-    px_used = 0.0
-    if exit_px is not None and str(exit_px).strip() != "":
-        try:
-            px_used = float(exit_px)
-        except ValueError:
-            px_used = 0.0
+    px_used = _safe_float(exit_px, 0.0)
 
     if px_used <= 0:
         if status == "SL_HIT":
@@ -243,9 +247,9 @@ def _compute_projected_t1_pnl_rs(trade: dict[str, Any]) -> float:
         return _compute_trade_pnl_rs(trade)
     if status == "SKIPPED":
         return 0.0
-    qty = max(int(float(trade.get("qty", LOT_SIZE) or LOT_SIZE)), 1)
-    entry = float(trade.get("entry", 0.0) or 0.0)
-    t1 = float(trade.get("t1", 0.0) or 0.0)
+    qty = max(_safe_int(trade.get("qty"), LOT_SIZE), 1)
+    entry = _safe_float(trade.get("entry"), 0.0)
+    t1 = _safe_float(trade.get("t1"), 0.0)
     side = str(trade.get("side", "BUY")).upper()
     is_short = "SELL" in side or "SHORT" in side
     if entry > 0 and t1 > 0:
@@ -260,9 +264,9 @@ def _compute_projected_t2_pnl_rs(trade: dict[str, Any]) -> float:
         return _compute_trade_pnl_rs(trade)
     if status == "SKIPPED":
         return 0.0
-    qty = max(int(float(trade.get("qty", LOT_SIZE) or LOT_SIZE)), 1)
-    entry = float(trade.get("entry", 0.0) or 0.0)
-    t2 = float(trade.get("t2", 0.0) or 0.0)
+    qty = max(_safe_int(trade.get("qty"), LOT_SIZE), 1)
+    entry = _safe_float(trade.get("entry"), 0.0)
+    t2 = _safe_float(trade.get("t2"), 0.0)
     side = str(trade.get("side", "BUY")).upper()
     is_short = "SELL" in side or "SHORT" in side
     if entry > 0 and t2 > 0:
@@ -302,6 +306,9 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             year_str = str(t.get("Year") or "Unknown")
             ts_str = str(t.get("recorded_at_ist", ""))
 
+        entry_val = _safe_float(t.get("entry"), 0.0)
+        latest_val = _safe_float(t.get("last_observed_px") or t.get("exit_price") or entry_val, entry_val)
+
         rows.append({
             "#": idx,
             "trade_id": str(t.get("trade_id", "")),
@@ -314,12 +321,12 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             "Page": canonical_page_name(str(t.get("source_page") or t.get("page") or "Unknown")),
             "Symbol": str(t.get("symbol", "")),
             "Side": str(t.get("side", "BUY")),
-            "Qty": int(float(t.get("qty", LOT_SIZE) or LOT_SIZE)),
-            "Entry": float(t.get("entry", 0.0) or 0.0),
-            "SL": float(t.get("sl", 0.0) or 0.0),
-            "T1": float(t.get("t1", 0.0) or 0.0),
-            "T2": float(t.get("t2", 0.0) or 0.0),
-            "Latest Px": float(t.get("last_observed_px") or t.get("exit_price") or t.get("entry") or 0.0),
+            "Qty": _safe_int(t.get("qty"), LOT_SIZE),
+            "Entry": entry_val,
+            "SL": _safe_float(t.get("sl"), 0.0),
+            "T1": _safe_float(t.get("t1"), 0.0),
+            "T2": _safe_float(t.get("t2"), 0.0),
+            "Latest Px": latest_val,
             "T1_Hit": t1_hit,
             "T2_Hit": t2_hit,
             "SL_Hit": sl_hit,
@@ -434,11 +441,11 @@ def _import_uploaded_file(uploaded_file: Any) -> list[dict[str, Any]]:
         time_s = str(r.get("Time (IST)") or r.get("Time Only") or "09:15:00").strip()
         ts_full = f"{date_s} {time_s}" if len(time_s) <= 8 else time_s
         pg = canonical_page_name(str(r.get("Source Page") or r.get("Page") or "Imported_Excel"))
-        entry = float(r.get("Entry (₹)") or r.get("Entry") or r.get("entry") or 0.0)
-        sl = float(r.get("Stop-Loss (₹)") or r.get("SL") or r.get("sl") or 0.0)
-        t1 = float(r.get("Target 1 (₹)") or r.get("T1") or r.get("t1") or 0.0)
-        t2 = float(r.get("Target 2 (₹)") or r.get("T2") or r.get("t2") or 0.0)
-        latest_px = float(r.get("Latest / Exit Px") or r.get("Latest Px") or entry)
+        entry = _safe_float(r.get("Entry (₹)") or r.get("Entry") or r.get("entry"), 0.0)
+        sl = _safe_float(r.get("Stop-Loss (₹)") or r.get("SL") or r.get("sl"), 0.0)
+        t1 = _safe_float(r.get("Target 1 (₹)") or r.get("T1") or r.get("t1"), 0.0)
+        t2 = _safe_float(r.get("Target 2 (₹)") or r.get("T2") or r.get("t2"), 0.0)
+        latest_px = _safe_float(r.get("Latest / Exit Px") or r.get("Latest Px"), entry)
         status = str(r.get("Status") or "AUTO_TRACKED").upper()
         imported.append({
             "trade_id": f"IMP_{date_s.replace('-', '')}_{pg}_{sym}_{idx}",
@@ -447,7 +454,7 @@ def _import_uploaded_file(uploaded_file: Any) -> list[dict[str, Any]]:
             "source_page": pg,
             "symbol": sym,
             "side": str(r.get("Side") or "BUY").upper(),
-            "qty": int(float(r.get("Qty") or LOT_SIZE)),
+            "qty": _safe_int(r.get("Qty"), LOT_SIZE),
             "entry": entry,
             "sl": sl,
             "t1": t1,
@@ -686,7 +693,7 @@ if not ledger_df.empty:
     with o2:
         ov_status = st.selectbox("Status", ["AUTO_TRACKED", "OPEN", "T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED"], key="ov_st")
     with o3:
-        ov_px = st.number_input("Exit Price (₹)", min_value=0.0, max_value=100000.0, value=float(trades[pick_i].get("exit_price") or 0.0), step=0.05, key="ov_px")
+        ov_px = st.number_input("Exit Price (₹)", min_value=0.0, max_value=100000.0, value=_safe_float(trades[pick_i].get("exit_price"), 0.0), step=0.05, key="ov_px")
     with o4:
         st.markdown("<br>", unsafe_allow_html=True)
         if st.button("Update Row", use_container_width=True):
