@@ -1224,5 +1224,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Smart Money Red #2 | \ud83d\udcc9 Sector Outflow / Long Unwinding | Flow \u20b9-8.71 Cr"
+  },
+  {
+    "trade_id": "PKL_20261214_Night Before -> Morning Top 2_SUNPHARMA.NS",
+    "recorded_at_ist": "2026-12-14 10:53:29",
+    "bucket_ist": "2026-12-14 10:53",
+    "source_page": "Night Before -> Morning Top 2",
+    "symbol": "SUNPHARMA.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 1971.5,
+    "sl": 1947.7,
+    "t1": 2019.1,
+    "t2": 2052.82,
+    "last_observed_px": 1971.5,
+    "max_seen_px": 1971.5,
+    "min_seen_px": 1971.5,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 1.30x | Flow \u20b9+29.22 Cr"
   }
 ]
