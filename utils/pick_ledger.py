@@ -120,7 +120,7 @@ def _push_json_to_github(file_path: str, payload_list: list[dict[str, Any]], com
 
 
 def _sync_rows_to_profit_analyser(new_rows: list[dict[str, Any]]) -> None:
-    """Forwards every recorded pick into data/profit_analyser_ledger.json and GitHub."""
+    """Forwards every recorded pick into data/profit_analyser_ledger.json and GitHub with timestamped ID."""
     if not new_rows:
         return
 
@@ -148,8 +148,13 @@ def _sync_rows_to_profit_analyser(new_rows: list[dict[str, Any]]) -> None:
         t2 = float(r.get("target_2", 0.0) or round(entry * (0.94 if is_short else 1.06), 2))
         pg = str(r.get("module", "Scanner_Module")).strip()
         ts_clean = str(r.get("logged_at_ist", "")).replace(" IST", "").strip()
-        date_tag = str(r.get("session_date", "")).replace("-", "")
-        tid = f"PKL_{date_tag}_{pg}_{sym}"
+        dt_parsed = pd.to_datetime(ts_clean, errors="coerce")
+        if pd.notna(dt_parsed):
+            dt_token = dt_parsed.strftime("%Y%m%d_%H%M")
+        else:
+            date_tag = str(r.get("session_date", "")).replace("-", "")
+            dt_token = f"{date_tag}_0000"
+        tid = f"PKL_{dt_token}_{pg}_{sym}"
 
         if tid not in by_id:
             by_id[tid] = {
