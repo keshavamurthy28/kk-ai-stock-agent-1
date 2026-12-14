@@ -37,7 +37,9 @@ is_market_open = (
 PAGE_KEY = "0002_Index"
 ADVANCE_ALERT_POINTS = 40.0
 MIN_ROOM_TO_FENCE_PTS = 15.0
-MIN_CONVICTION_SCORE = 35
+MIN_CONVICTION_SCORE = 55
+HOLD_EXIT_SCORE = 20
+MIN_TREND_ADX = 18.0
 LOT_SIZE = 65
 AUTO_RECORD_SECONDS = 300  # 5 minutes
 TRACKER_CSV_PATH = Path("data/market_tracker_log.csv")
@@ -144,10 +146,8 @@ def _effective_dte_days(dte_days: int, dt_ist: datetime | None = None) -> float:
     expiry_close_today = ref_dt.replace(hour=15, minute=30, second=0, microsecond=0)
     if dte_days <= 0:
         secs_left = max((expiry_close_today - ref_dt).total_seconds(), 900.0)
-        # Trading-day fraction scaled to calendar day floor (min ~15 mins)
         return max(secs_left / 86400.0, 0.04)
 
-    # Add remaining fraction of today's market session (or full day if before open)
     if ref_dt.time() < dt_time(9, 15):
         intraday_frac = 1.0
     elif ref_dt.time() >= dt_time(15, 30):
@@ -762,6 +762,10 @@ with st.sidebar:
         value=False,
         help="Allow recording outside 09:15–15:30 IST while testing.",
     )
+    if st.button("🔓 Reset Active Signal Latch", use_container_width=True):
+        st.session_state["active_nifty_latch"] = None
+        st.toast("Signal latch cleared — re-evaluating fresh confirmation.", icon="🔓")
+        st.rerun()
 
 # ---------------------------------------------------------
 # HEADER & LIVE REFRESH BAR
@@ -770,9 +774,8 @@ head_col1, head_col2 = st.columns([3, 1.2])
 with head_col1:
     st.title("⚡ Nifty Options Top Action, Greeks & Expiry Guide")
     st.markdown(
-        "Guardrailed **NIFTY 50** options guide with **Delta** & **Theta** decay metrics, "
-        "**VWAP + trend + room-to-fence** filters, **₹5,000 profit / max-risk sizing**, "
-        "**expiry exit warnings**, and a **Kite-colored Option Chain**."
+        "Confirmed **1H + Intraday MTF + Global Macro** NIFTY 50 options guide with **closed-candle hysteresis latching**, "
+        "**Delta & Theta decay metrics**, **₹5,000 profit / max-risk sizing**, and a **Kite-colored Option Chain**."
     )
 
 with head_col2:
@@ -1063,8 +1066,63 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str, dte_days: int,
 
 
 # ---------------------------------------------------------
-# 3. TREND, GREEKS & GUARDRAIL ENGINE
+# 3. CONFIRMED MTF TREND, MACRO & HYSTERESIS ENGINE
 # ---------------------------------------------------------
+def _compute_adx(df: pd.DataFrame, period: int = 14) -> pd.Series:
+    high, low, close = df["High"], df["Low"], df["Close"]
+    plus_dm = high.diff().clip(lower=0)
+    minus_dm = (-low.diff()).clip(lower=0)
+    plus_dm = plus_dm.where(plus_dm > minus_dm, 0.0)
+    minus_dm = minus_dm.where(minus_dm > plus_dm, 0.0)
+    tr = pd.concat(
+        [(high - low), (high - close.shift(1)).abs(), (low - close.shift(1)).abs()],
+        axis=1,
+    ).max(axis=1)
+    atr = tr.ewm(alpha=1 / period, adjust=False).mean().replace(0, np.nan)
+    plus_di = 100 * (plus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr)
+    minus_di = 100 * (minus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr)
+    dx = (100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)).fillna(0)
+    return dx.ewm(alpha=1 / period, adjust=False).mean()
+
+
+@st.cache_data(ttl=120)
+def fetch_global_macro_bias() -> dict[str, Any]:
+    """Checks S&P 500, Nasdaq, USD/INR & India VIX to prevent counter-global traps."""
+    tickers = {"SP500": "^GSPC", "NASDAQ": "^IXIC", "USDINR": "USDINR=X", "VIX": "^INDIAVIX"}
+    changes: dict[str, float] = {}
+    for label, sym in tickers.items():
+        try:
+            h = yf.Ticker(sym).history(period="5d", interval="1d", auto_adjust=True)
+            if h is not None and len(h) >= 2:
+                prev_c = float(h["Close"].iloc[-2])
+                curr_c = float(h["Close"].iloc[-1])
+                changes[label] = round(((curr_c - prev_c) / prev_c) * 100.0, 2) if prev_c > 0 else 0.0
+            else:
+                changes[label] = 0.0
+        except Exception:
+            changes[label] = 0.0
+
+    macro_score = 0
+    notes = []
+    if changes["SP500"] >= 0.4 and changes["NASDAQ"] >= 0.4:
+        macro_score += 10
+        notes.append(f"US Green (S&P {changes['SP500']:+.2f}%)")
+    elif changes["SP500"] <= -0.4 and changes["NASDAQ"] <= -0.4:
+        macro_score -= 10
+        notes.append(f"US Red (S&P {changes['SP500']:+.2f}%)")
+
+    if changes["USDINR"] >= 0.35:
+        macro_score -= 5
+        notes.append(f"INR Weak ({changes['USDINR']:+.2f}%)")
+    elif changes["USDINR"] <= -0.25:
+        macro_score += 5
+
+    if changes["VIX"] >= 8.0:
+        notes.append(f"VIX Spike ({changes['VIX']:+.1f}%)")
+
+    return {"macro_score": macro_score, "changes": changes, "summary": " | ".join(notes) or "Global Neutral"}
+
+
 @st.cache_data(ttl=15)
 def fetch_predictive_nifty_engine(
     expiry_label: str,
@@ -1079,20 +1137,28 @@ def fetch_predictive_nifty_engine(
     vix = yf.Ticker("^INDIAVIX")
 
     df = nifty.history(period=period, interval=interval, auto_adjust=True)
+    df_1h = nifty.history(period="1mo", interval="1h", auto_adjust=True)
+    df_1d = nifty.history(period="5d", interval="1d", auto_adjust=True)
     df_vix = vix.history(period="2d", interval="1d", auto_adjust=True)
 
-    if df is None or df.empty or len(df) < 30:
+    if df is None or df.empty or len(df) < 35:
         return None
 
     kite_spot = fetch_kite_spot_ltp(kite_api_key, kite_access_token)
     spot_ltp = float(kite_spot) if kite_spot is not None else float(df["Close"].iloc[-1])
-    prev_close = float(df["Close"].iloc[-2])
-    spot_chg = round(((spot_ltp - prev_close) / prev_close) * 100, 2)
+    prev_day_close = (
+        float(df_1d["Close"].iloc[-2])
+        if (df_1d is not None and len(df_1d) >= 2)
+        else float(df["Close"].iloc[-2])
+    )
+    spot_chg = round(((spot_ltp - prev_day_close) / prev_day_close) * 100, 2)
     current_vix = round(float(df_vix["Close"].iloc[-1]), 2) if not df_vix.empty else 15.50
 
+    # Intraday indicators evaluated on LAST COMPLETED CANDLE (iloc[-2]) to prevent mid-bar flips
     df["EMA9"] = df["Close"].ewm(span=9, adjust=False).mean()
     df["EMA20"] = df["Close"].ewm(span=20, adjust=False).mean()
     df["EMA50"] = df["Close"].ewm(span=50, adjust=False).mean()
+    df["ADX"] = _compute_adx(df, 14)
 
     typical_price = (df["High"] + df["Low"] + df["Close"]) / 3.0
     if df["Volume"].sum() > 0:
@@ -1103,15 +1169,17 @@ def fetch_predictive_nifty_engine(
     else:
         df["VWAP"] = typical_price.rolling(20, min_periods=1).mean()
 
-    vwap_val = float(df["VWAP"].iloc[-1])
-    above_vwap = spot_ltp > vwap_val
+    c_close = float(df["Close"].iloc[-2])
+    vwap_val = float(df["VWAP"].iloc[-2])
+    above_vwap = (c_close > vwap_val) and (spot_ltp > vwap_val)
+    below_vwap = (c_close < vwap_val) and (spot_ltp < vwap_val)
 
     delta = df["Close"].diff()
     gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
     loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
     rs = gain / loss.replace(0, np.nan)
     df["RSI"] = 100 - (100 / (1 + rs))
-    latest_rsi = float(df["RSI"].iloc[-1])
+    latest_rsi = float(df["RSI"].iloc[-2])
     prev_rsi = float(df["RSI"].iloc[-4])
     rsi_slope = round(latest_rsi - prev_rsi, 2)
 
@@ -1120,23 +1188,46 @@ def fetch_predictive_nifty_engine(
     df["MACD"] = ema12 - ema26
     df["MACD_Signal"] = df["MACD"].ewm(span=9, adjust=False).mean()
     df["MACD_Hist"] = df["MACD"] - df["MACD_Signal"]
-    hist_now = float(df["MACD_Hist"].iloc[-1])
-    hist_prev = float(df["MACD_Hist"].iloc[-2])
+    hist_now = float(df["MACD_Hist"].iloc[-2])
+    hist_prev = float(df["MACD_Hist"].iloc[-3])
+    adx_now = float(df["ADX"].iloc[-2])
 
-    recent_window = df.tail(20)
-    resistance_level = round(float(recent_window["High"].max()), 2)
-    support_level = round(float(recent_window["Low"].min()), 2)
+    # 1-Hour Higher Timeframe Trend Filter (blocks fighting the 1H trend)
+    htf_bias = "NEUTRAL"
+    if df_1h is not None and len(df_1h) >= 30:
+        h_ema20 = float(df_1h["Close"].ewm(span=20, adjust=False).mean().iloc[-2])
+        h_ema50 = float(df_1h["Close"].ewm(span=50, adjust=False).mean().iloc[-2])
+        h_close = float(df_1h["Close"].iloc[-2])
+        if h_close > h_ema20 and h_ema20 >= h_ema50:
+            htf_bias = "BULLISH"
+        elif h_close < h_ema20 and h_ema20 <= h_ema50:
+            htf_bias = "BEARISH"
 
-    score = 0
-    reasons = []
+    # Fixed Structural Support & Resistance (Previous Day High/Low + Today High/Low)
+    today_date = df.index[-1].date()
+    today_df = df[df.index.date == today_date]
+    prev_df = df[df.index.date < today_date]
+    pdh = float(prev_df.tail(26)["High"].max()) if not prev_df.empty else float(df["High"].max())
+    pdl = float(prev_df.tail(26)["Low"].min()) if not prev_df.empty else float(df["Low"].min())
+    tdh = float(today_df["High"].max()) if not today_df.empty else pdh
+    tdl = float(today_df["Low"].min()) if not today_df.empty else pdl
 
-    if df["EMA9"].iloc[-1] > df["EMA20"].iloc[-1] > df["EMA50"].iloc[-1]:
+    ceilings = [lvl for lvl in (pdh, tdh) if lvl > spot_ltp + 5.0]
+    floors = [lvl for lvl in (pdl, tdl) if lvl < spot_ltp - 5.0]
+    resistance_level = round(min(ceilings) if ceilings else max(pdh, tdh, spot_ltp + 60.0), 2)
+    support_level = round(max(floors) if floors else min(pdl, tdl, spot_ltp - 60.0), 2)
+
+    macro = fetch_global_macro_bias()
+    score = macro["macro_score"]
+    reasons = [f"1H:{htf_bias}", f"ADX:{adx_now:.0f}"]
+
+    if df["EMA9"].iloc[-2] > df["EMA20"].iloc[-2] > df["EMA50"].iloc[-2]:
         score += 30
         reasons.append("EMAs aligned UP")
-    elif df["EMA9"].iloc[-1] < df["EMA20"].iloc[-1] < df["EMA50"].iloc[-1]:
+    elif df["EMA9"].iloc[-2] < df["EMA20"].iloc[-2] < df["EMA50"].iloc[-2]:
         score -= 30
         reasons.append("EMAs aligned DOWN")
-    elif df["EMA9"].iloc[-1] > df["EMA20"].iloc[-1]:
+    elif df["EMA9"].iloc[-2] > df["EMA20"].iloc[-2]:
         score += 15
         reasons.append("9 EMA above 20 EMA")
     else:
@@ -1146,33 +1237,36 @@ def fetch_predictive_nifty_engine(
     if above_vwap:
         score += 20
         reasons.append("above VWAP")
-    else:
+    elif below_vwap:
         score -= 20
         reasons.append("below VWAP")
 
-    if latest_rsi > 55 and rsi_slope > 0:
-        score += 25
+    if latest_rsi > 56 and rsi_slope > 0:
+        score += 20
         reasons.append(f"RSI {latest_rsi:.0f} rising")
-    elif latest_rsi < 45 and rsi_slope < 0:
-        score -= 25
+    elif latest_rsi < 44 and rsi_slope < 0:
+        score -= 20
         reasons.append(f"RSI {latest_rsi:.0f} falling")
     elif rsi_slope > 3:
-        score += 15
-        reasons.append("RSI momentum up")
+        score += 10
     elif rsi_slope < -3:
-        score -= 15
-        reasons.append("RSI momentum down")
+        score -= 10
 
     if hist_now > 0 and hist_now > hist_prev:
-        score += 25
+        score += 20
         reasons.append("MACD expanding up")
     elif hist_now < 0 and hist_now < hist_prev:
-        score -= 25
+        score -= 20
         reasons.append("MACD expanding down")
     elif hist_now > hist_prev:
-        score += 10
+        score += 5
     else:
-        score -= 10
+        score -= 5
+
+    if htf_bias == "BULLISH":
+        score += 15
+    elif htf_bias == "BEARISH":
+        score -= 15
 
     atm_strike = int(round(spot_ltp / 50) * 50)
     kite_oc, kite_oc_err = fetch_kite_option_chain(
@@ -1213,7 +1307,7 @@ def fetch_predictive_nifty_engine(
         elif pcr <= 0.70:
             score -= 10
     else:
-        pcr = 0.82
+        pcr = 0.85
         max_pain = float(round(spot_ltp / 100) * 100)
         rec_strike = atm_strike
         ref_df = build_kite_style_reference_chain(spot_ltp, dte, iv_pct=current_vix)
@@ -1231,44 +1325,9 @@ def fetch_predictive_nifty_engine(
         is_live_oc = False
         chain_df = ref_df
 
-    score = max(-100, min(100, score))
+    score = max(-100, min(100, int(score)))
     dist_up_pts = round(resistance_level - spot_ltp, 1)
     dist_down_pts = round(spot_ltp - support_level, 1)
-
-    guardrail_block = ""
-    if score >= MIN_CONVICTION_SCORE and above_vwap and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
-        opt_type = "CE"
-        action_side = "BUY"
-        verdict = "BUY CALL (CE)"
-        entry_prem = round(live_ce_prem, 2)
-        active_delta = ce_delta
-        active_theta_share = ce_theta
-    elif score <= -MIN_CONVICTION_SCORE and (not above_vwap) and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
-        opt_type = "PE"
-        action_side = "BUY"
-        verdict = "BUY PUT (PE)"
-        entry_prem = round(live_pe_prem, 2)
-        active_delta = pe_delta
-        active_theta_share = pe_theta
-    else:
-        opt_type = "WAIT"
-        action_side = "NO TRADE"
-        verdict = "SKIP TRADE (GUARDRAIL)"
-        entry_prem = round(min(live_ce_prem, live_pe_prem), 2)
-        active_delta = ce_delta if score >= 0 else pe_delta
-        active_theta_share = ce_theta if score >= 0 else pe_theta
-        if abs(score) < MIN_CONVICTION_SCORE:
-            guardrail_block = f"Score {score:+d} < ±{MIN_CONVICTION_SCORE} conviction threshold"
-        elif score >= MIN_CONVICTION_SCORE and not above_vwap:
-            guardrail_block = "Bullish score but spot is below VWAP"
-        elif score <= -MIN_CONVICTION_SCORE and above_vwap:
-            guardrail_block = "Bearish score but spot is above VWAP"
-        elif dist_up_pts < MIN_ROOM_TO_FENCE_PTS:
-            guardrail_block = f"Only {dist_up_pts:.0f} pts below ceiling ₹{resistance_level:,.0f}"
-        elif dist_down_pts < MIN_ROOM_TO_FENCE_PTS:
-            guardrail_block = f"Only {dist_down_pts:.0f} pts above floor ₹{support_level:,.0f}"
-
-    sl_prem = round(entry_prem * 0.80, 2)
 
     return {
         "Spot": round(spot_ltp, 2),
@@ -1276,6 +1335,10 @@ def fetch_predictive_nifty_engine(
         "VIX": current_vix,
         "VWAP": round(vwap_val, 2),
         "AboveVWAP": above_vwap,
+        "BelowVWAP": below_vwap,
+        "ADX": round(adx_now, 1),
+        "HTFBias": htf_bias,
+        "MacroSummary": macro["summary"],
         "PCR": pcr,
         "MaxPain": max_pain,
         "OCSource": oc_source,
@@ -1284,25 +1347,135 @@ def fetch_predictive_nifty_engine(
         "RSI": round(latest_rsi, 1),
         "RSISlope": rsi_slope,
         "Score": score,
-        "ReasonSummary": ", ".join(reasons[:3]),
-        "GuardrailBlock": guardrail_block,
-        "Verdict": verdict,
-        "ActionSide": action_side,
-        "OptType": opt_type,
-        "Strike": rec_strike,
+        "ReasonSummary": ", ".join(reasons[:4]),
+        "ATMStrike": rec_strike,
+        "LiveCEPrem": live_ce_prem,
+        "LivePEPrem": live_pe_prem,
+        "CEDelta": ce_delta,
+        "CETheta": ce_theta,
+        "PEDelta": pe_delta,
+        "PETheta": pe_theta,
         "Resistance": resistance_level,
         "Support": support_level,
         "DistUp": dist_up_pts,
         "DistDown": dist_down_pts,
         "Expiry": expiry_label,
-        "Entry": entry_prem,
-        "SL": sl_prem,
-        "ActiveDelta": active_delta,
-        "ActiveThetaShare": active_theta_share,
-        "ActiveThetaPerLot": round(active_theta_share * LOT_SIZE, 2),
         "DataFrame": df,
         "ChainDF": chain_df,
     }
+
+
+def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
+    """
+    Applies hysteresis latching outside @st.cache_data so an active confirmed CE/PE trade
+    holds steady until momentum drops past HOLD_EXIT_SCORE (±20) or hits a structural wall.
+    """
+    score = intel["Score"]
+    above_vwap = intel["AboveVWAP"]
+    below_vwap = intel["BelowVWAP"]
+    adx_now = intel["ADX"]
+    htf_bias = intel["HTFBias"]
+    dist_up_pts = intel["DistUp"]
+    dist_down_pts = intel["DistDown"]
+    rec_strike = intel["ATMStrike"]
+
+    prev_latch = st.session_state.get("active_nifty_latch")
+    guardrail_block = ""
+    latched_note = ""
+
+    if adx_now < MIN_TREND_ADX:
+        st.session_state["active_nifty_latch"] = None
+        opt_type = "WAIT"
+        guardrail_block = f"Sideways Chop (ADX {adx_now:.1f} below {MIN_TREND_ADX:.0f} — wait for breakout)"
+    elif (
+        prev_latch
+        and prev_latch.get("opt_type") == "CE"
+        and score >= HOLD_EXIT_SCORE
+        and above_vwap
+        and htf_bias != "BEARISH"
+    ):
+        opt_type = "CE"
+        rec_strike = prev_latch.get("strike", rec_strike)
+        latched_note = f" [LATCHED CE @ {rec_strike}]"
+    elif (
+        prev_latch
+        and prev_latch.get("opt_type") == "PE"
+        and score <= -HOLD_EXIT_SCORE
+        and below_vwap
+        and htf_bias != "BULLISH"
+    ):
+        opt_type = "PE"
+        rec_strike = prev_latch.get("strike", rec_strike)
+        latched_note = f" [LATCHED PE @ {rec_strike}]"
+    elif (
+        score >= MIN_CONVICTION_SCORE
+        and above_vwap
+        and htf_bias == "BULLISH"
+        and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS
+    ):
+        opt_type = "CE"
+        st.session_state["active_nifty_latch"] = {"opt_type": "CE", "strike": rec_strike}
+    elif (
+        score <= -MIN_CONVICTION_SCORE
+        and below_vwap
+        and htf_bias == "BEARISH"
+        and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS
+    ):
+        opt_type = "PE"
+        st.session_state["active_nifty_latch"] = {"opt_type": "PE", "strike": rec_strike}
+    else:
+        st.session_state["active_nifty_latch"] = None
+        opt_type = "WAIT"
+        if htf_bias == "NEUTRAL":
+            guardrail_block = "1H Trend Neutral (EMA20/50 flat — waiting for 1H confirmation)"
+        elif score > 0 and htf_bias == "BEARISH":
+            guardrail_block = "Timeframe Conflict: Intraday bounce against Bearish 1H trend"
+        elif score < 0 and htf_bias == "BULLISH":
+            guardrail_block = "Timeframe Conflict: Intraday dip against Bullish 1H trend"
+        elif abs(score) < MIN_CONVICTION_SCORE:
+            guardrail_block = f"Score {score:+d} needs ±{MIN_CONVICTION_SCORE} confirmed strength ({intel['MacroSummary']})"
+        elif score >= MIN_CONVICTION_SCORE and not above_vwap:
+            guardrail_block = "Bullish score but closed candle/spot is below VWAP"
+        elif score <= -MIN_CONVICTION_SCORE and not below_vwap:
+            guardrail_block = "Bearish score but closed candle/spot is above VWAP"
+        elif dist_up_pts < MIN_ROOM_TO_FENCE_PTS:
+            guardrail_block = f"Only {dist_up_pts:.0f} pts below PDH/TDH ceiling ₹{intel['Resistance']:,.0f}"
+        elif dist_down_pts < MIN_ROOM_TO_FENCE_PTS:
+            guardrail_block = f"Only {dist_down_pts:.0f} pts above PDL/TDL floor ₹{intel['Support']:,.0f}"
+
+    if opt_type == "CE":
+        action_side = "BUY"
+        verdict = f"CONFIRMED BUY CALL (CE){latched_note}"
+        entry_prem = round(intel["LiveCEPrem"], 2)
+        active_delta = intel["CEDelta"]
+        active_theta_share = intel["CETheta"]
+    elif opt_type == "PE":
+        action_side = "BUY"
+        verdict = f"CONFIRMED BUY PUT (PE){latched_note}"
+        entry_prem = round(intel["LivePEPrem"], 2)
+        active_delta = intel["PEDelta"]
+        active_theta_share = intel["PETheta"]
+    else:
+        action_side = "NO TRADE"
+        verdict = "SKIP TRADE (GUARDRAIL)"
+        entry_prem = round(min(intel["LiveCEPrem"], intel["LivePEPrem"]), 2)
+        active_delta = intel["CEDelta"] if score >= 0 else intel["PEDelta"]
+        active_theta_share = intel["CETheta"] if score >= 0 else intel["PETheta"]
+
+    resolved = dict(intel)
+    resolved.update({
+        "GuardrailBlock": guardrail_block,
+        "Verdict": verdict,
+        "ActionSide": action_side,
+        "OptType": opt_type,
+        "Strike": rec_strike,
+        "Entry": entry_prem,
+        "SL": round(entry_prem * 0.80, 2),
+        "ActiveDelta": active_delta,
+        "ActiveThetaShare": active_theta_share,
+        "ActiveThetaPerLot": round(active_theta_share * LOT_SIZE, 2),
+    })
+    return resolved
 
 
 def style_action_tables(top_df: pd.DataFrame, price_df: pd.DataFrame, is_buy_signal: bool):
@@ -1426,7 +1599,7 @@ def render_kite_colored_chain(df: pd.DataFrame):
     st.dataframe(styled, use_container_width=True, hide_index=True, height=540)
 
 
-intel = fetch_predictive_nifty_engine(
+raw_intel = fetch_predictive_nifty_engine(
     expiry_choice,
     selected_expiry_iso,
     days_to_expiry,
@@ -1436,9 +1609,10 @@ intel = fetch_predictive_nifty_engine(
     access_token_in,
 )
 
-if not intel:
+if not raw_intel:
     st.error("⚠️ Could not load Nifty data right now. Click **Refresh** to try again.")
 else:
+    intel = resolve_latched_signal(raw_intel)
     session_ok, session_msg = _evaluate_session_guardrail(datetime.now(IST_ZONE), days_to_expiry)
     has_price_authority = bool(intel["IsLiveOC"] or use_exact_ltp or allow_est_sizing)
     timing_allows_buy = (not enforce_session_gate) or session_ok
@@ -1486,7 +1660,11 @@ else:
         block_reasons.append(session_msg)
     if not has_price_authority:
         block_reasons.append("No live Kite/NSE chain—enter Exact LTP or enable 'Allow Est. Prem. Sizing'")
-    effective_verdict = intel["Verdict"] if is_buy_signal else f"SKIP TRADE ({' • '.join(block_reasons) if block_reasons else 'FILTERED'})"
+    effective_verdict = (
+        intel["Verdict"]
+        if is_buy_signal
+        else f"SKIP TRADE ({' • '.join(block_reasons) if block_reasons else 'FILTERED'})"
+    )
 
     intel_for_sync = dict(intel)
     intel_for_sync["Verdict"] = effective_verdict
@@ -1529,7 +1707,7 @@ else:
     st.markdown("### 🎯 Top Action Table: What to Trade, Delta/Theta, Lots Needed & Exit Rules")
     st.caption(
         f"Score: **{intel['Score']:+d}** ({effective_verdict}) • "
-        f"Delta: **{intel['ActiveDelta']:+.2f}** • Theta/Lot/Day: **₹{intel['ActiveThetaPerLot']:+.0f}** • "
+        f"1H Trend: **{intel['HTFBias']}** • ADX: **{intel['ADX']:.1f}** • Macro: **{intel['MacroSummary']}** • "
         f"Spot: ₹{intel['Spot']:,.2f} (VWAP ₹{intel['VWAP']:,.0f} | Floor ₹{intel['Support']:,.0f} / Ceiling ₹{intel['Resistance']:,.0f}) • "
         f"Source: {intel['OCSource']}"
     )
@@ -1643,8 +1821,11 @@ else:
             language="json",
         )
 
-from utils.auto_end_recorder import end_of_page_auto_record
+from utils.auto_end_recorder import end_of_page_auto_record, publish_page_picks
+
 end_of_page_auto_record("Index")
+_page_data = locals().get("top_action_df")
+publish_page_picks("0002_Index", _page_data)
 
 if live_stream and is_market_open:
     time.sleep(15)
@@ -1652,8 +1833,3 @@ if live_stream and is_market_open:
 elif auto_refresh:
     time.sleep(60)
     st.rerun()
-from utils.auto_end_recorder import publish_page_picks
-
-# Pass your page's DataFrame or list of stock/setup dicts if available, or None
-_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
-publish_page_picks("0002_Index", _page_data)
