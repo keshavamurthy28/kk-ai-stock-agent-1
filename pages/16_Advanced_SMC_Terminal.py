@@ -27,8 +27,13 @@ st.markdown(
 
 st.title("⚡ Professional Institutional Trading Terminal: SMC, FVG & Multi-Indicator Suite")
 
-# --- COMPREHENSIVE INDIAN STOCK UNIVERSE ---
+# --- COMPREHENSIVE INDIAN STOCK, INDEX & OPTION UNIVERSE ---
 ALL_STOCKS = {
+    "NIFTY 50 - Index (^NSEI)": "^NSEI",
+    "BANK NIFTY - Index (^NSEBANK)": "^NSEBANK",
+    "FINNIFTY - Financial Services Index (^CNXFIN)": "^CNXFIN",
+    "INDIA VIX - Volatility Index (^INDIAVIX)": "^INDIAVIX",
+    "NIFTY IT - Index (^CNXIT)": "^CNXIT",
     "RELIANCE - Reliance Industries Ltd": "RELIANCE.NS",
     "TCS - Tata Consultancy Services Ltd": "TCS.NS",
     "HDFCBANK - HDFC Bank Ltd": "HDFCBANK.NS",
@@ -82,30 +87,73 @@ ALL_STOCKS = {
     "TRENT - Trent Ltd": "TRENT.NS",
     "BEL - Bharat Electronics Ltd": "BEL.NS",
     "HAL - Hindustan Aeronautics Ltd": "HAL.NS",
-    "NIFTY 50 - Index": "^NSEI",
-    "BANK NIFTY - Index": "^NSEBANK",
 }
+
+INDEX_ALIASES = {
+    "NIFTY": "^NSEI",
+    "NIFTY 50": "^NSEI",
+    "NIFTY50": "^NSEI",
+    "^NSEI": "^NSEI",
+    "BANKNIFTY": "^NSEBANK",
+    "BANK NIFTY": "^NSEBANK",
+    "NIFTY BANK": "^NSEBANK",
+    "^NSEBANK": "^NSEBANK",
+    "FINNIFTY": "^CNXFIN",
+    "FIN NIFTY": "^CNXFIN",
+    "^CNXFIN": "^CNXFIN",
+    "INDIA VIX": "^INDIAVIX",
+    "INDIAVIX": "^INDIAVIX",
+    "VIX": "^INDIAVIX",
+    "^INDIAVIX": "^INDIAVIX",
+    "NIFTY IT": "^CNXIT",
+    "^CNXIT": "^CNXIT",
+}
+
+
+def resolve_ticker(raw_symbol: str) -> str:
+    cleaned = " ".join(raw_symbol.strip().upper().split())
+    if not cleaned:
+        return "^NSEI"
+    if cleaned in INDEX_ALIASES:
+        return INDEX_ALIASES[cleaned]
+    if (
+        cleaned.startswith("^")
+        or cleaned.endswith(".NS")
+        or cleaned.endswith(".BO")
+        or cleaned.endswith("CE")
+        or cleaned.endswith("PE")
+        or ("-" in cleaned and len(cleaned) > 12)
+    ):
+        return cleaned
+    return f"{cleaned}.NS"
+
 
 # --- SIDEBAR CONTROLS ---
 st.sidebar.header("🛠️ Terminal Controls")
 
+search_filter = st.sidebar.text_input(
+    "Filter Dropdown (Stock, Index, Name)",
+    placeholder="e.g., nifty, bank, reliance, hal...",
+).strip().lower()
+
+matching_keys = [
+    k for k in ALL_STOCKS.keys() if not search_filter or search_filter in k.lower()
+]
+if not matching_keys:
+    matching_keys = list(ALL_STOCKS.keys())
+
 selected_stock_name = st.sidebar.selectbox(
-    "Search & Select Stock", list(ALL_STOCKS.keys()), index=0
+    "Search & Select Stock / Index", matching_keys, index=0
 )
 ticker_symbol = ALL_STOCKS[selected_stock_name]
 
-# Unrestricted Custom Manual Ticker Input
+# Unrestricted Custom Manual Ticker / Index / Option Input
 custom_input = st.sidebar.text_input(
-    "Or Type Any Ticker Manually (e.g., IOC.NS,IRFC.NS)"
+    "Or Type Any Stock, Index or Option Manually",
+    placeholder="e.g., NIFTY 50, BANKNIFTY, IOC.NS, AAPL250117C00250000",
 )
-if custom_input:
-    ticker_symbol = custom_input.strip().upper()
-    if (
-        not ticker_symbol.endswith(".NS")
-        and not ticker_symbol.endswith(".BO")
-        and not ticker_symbol.startswith("^")
-    ):
-        ticker_symbol += ".NS"
+if custom_input.strip():
+    ticker_symbol = resolve_ticker(custom_input)
 
 timeframe = st.sidebar.selectbox(
     "Select Timeframe / Interval", ["1m", "5m", "15m", "1h", "1d"], index=2
@@ -126,7 +174,11 @@ def load_data(symbol, period, interval):
     df = yf.download(symbol, period=period, interval=interval, progress=False)
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
-    df.dropna(inplace=True)
+    if df is None or df.empty:
+        return pd.DataFrame()
+    if "Volume" not in df.columns:
+        df["Volume"] = 0.0
+    df.dropna(subset=["Open", "High", "Low", "Close"], inplace=True)
     return df
 
 
@@ -134,77 +186,72 @@ data = load_data(ticker_symbol, period, timeframe)
 
 if data.empty:
     st.error(
-        f"No market data found for {ticker_symbol}. Check symbol accuracy or exchange trading status."
+        f"No market data found for `{ticker_symbol}`. For Indian indices use `^NSEI` / `^NSEBANK`, "
+        "for NSE stocks use `SYMBOL.NS`, or enter a valid Yahoo Finance option contract symbol."
     )
     st.stop()
 
 
 # --- TECHNICAL & ANALYTICS ENGINE ---
 def compute_analytics(df):
-    df["EMA_9"] = df["Close"].ewm(span=9, adjust=False).mean()
-    df["EMA_21"] = df["Close"].ewm(span=21, adjust=False).mean()
-    df["EMA_50"] = df["Close"].ewm(span=50, adjust=False).mean()
+    out = df.copy()
+    out["EMA_9"] = out["Close"].ewm(span=9, adjust=False).mean()
+    out["EMA_21"] = out["Close"].ewm(span=21, adjust=False).mean()
+    out["EMA_50"] = out["Close"].ewm(span=50, adjust=False).mean()
 
-    df["Vol_SMA20"] = df["Volume"].rolling(window=20).mean()
-    df["Volume_Surge"] = df["Volume"] > (1.5 * df["Vol_SMA20"])
+    vol_series = out["Volume"].fillna(0.0)
+    out["Vol_SMA20"] = vol_series.rolling(window=20, min_periods=1).mean()
+    out["Volume_Surge"] = (vol_series > 0) & (vol_series > (1.5 * out["Vol_SMA20"]))
 
-    delta = df["Close"].diff()
-    gain = delta.where(delta > 0, 0).rolling(window=14).mean()
-    loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
-    rs = gain / loss
-    df["RSI"] = 100 - (100 / (1 + rs))
+    delta = out["Close"].diff()
+    gain = delta.where(delta > 0, 0).rolling(window=14, min_periods=1).mean()
+    loss = (-delta.where(delta < 0, 0)).rolling(window=14, min_periods=1).mean()
+    rs = gain / loss.replace(0, np.nan)
+    out["RSI"] = (100 - (100 / (1 + rs))).fillna(50.0)
 
-    exp1 = df["Close"].ewm(span=12, adjust=False).mean()
-    exp2 = df["Close"].ewm(span=26, adjust=False).mean()
-    df["MACD"] = exp1 - exp2
-    df["MACD_Signal"] = df["MACD"].ewm(span=9, adjust=False).mean()
-    df["MACD_Hist"] = df["MACD"] - df["MACD_Signal"]
+    exp1 = out["Close"].ewm(span=12, adjust=False).mean()
+    exp2 = out["Close"].ewm(span=26, adjust=False).mean()
+    out["MACD"] = exp1 - exp2
+    out["MACD_Signal"] = out["MACD"].ewm(span=9, adjust=False).mean()
+    out["MACD_Hist"] = out["MACD"] - out["MACD_Signal"]
 
-    df["Signal"] = 0
-    df.loc[
-        (df["EMA_9"] > df["EMA_21"])
-        & (df["EMA_9"].shift(1) <= df["EMA_21"].shift(1))
-        & (df["Volume_Surge"]),
+    out["Signal"] = 0
+    out.loc[
+        (out["EMA_9"] > out["EMA_21"])
+        & (out["EMA_9"].shift(1) <= out["EMA_21"].shift(1))
+        & (out["Volume_Surge"]),
         "Signal",
     ] = 1
-    df.loc[
-        (df["EMA_9"] < df["EMA_21"])
-        & (df["EMA_9"].shift(1) >= df["EMA_21"].shift(1))
-        & (df["Volume_Surge"]),
+    out.loc[
+        (out["EMA_9"] < out["EMA_21"])
+        & (out["EMA_9"].shift(1) >= out["EMA_21"].shift(1))
+        & (out["Volume_Surge"]),
         "Signal",
     ] = -1
 
-    df["Bull_FVG_Low"] = np.nan
-    df["Bull_FVG_High"] = np.nan
-    df["Bear_FVG_Low"] = np.nan
-    df["Bear_FVG_High"] = np.nan
+    out["Bull_FVG_Low"] = np.nan
+    out["Bull_FVG_High"] = np.nan
+    out["Bear_FVG_Low"] = np.nan
+    out["Bear_FVG_High"] = np.nan
 
-    for i in range(1, len(df) - 1):
-        if df["Low"].iloc[i + 1] > df["High"].iloc[i - 1]:
-            df.iloc[i, df.columns.get_loc("Bull_FVG_Low")] = df["High"].iloc[
-                i - 1
-            ]
-            df.iloc[i, df.columns.get_loc("Bull_FVG_High")] = df["Low"].iloc[
-                i + 1
-            ]
-        elif df["High"].iloc[i + 1] < df["Low"].iloc[i - 1]:
-            df.iloc[i, df.columns.get_loc("Bear_FVG_Low")] = df["High"].iloc[
-                i + 1
-            ]
-            df.iloc[i, df.columns.get_loc("Bear_FVG_High")] = df["Low"].iloc[
-                i - 1
-            ]
+    for i in range(1, len(out) - 1):
+        if out["Low"].iloc[i + 1] > out["High"].iloc[i - 1]:
+            out.iloc[i, out.columns.get_loc("Bull_FVG_Low")] = out["High"].iloc[i - 1]
+            out.iloc[i, out.columns.get_loc("Bull_FVG_High")] = out["Low"].iloc[i + 1]
+        elif out["High"].iloc[i + 1] < out["Low"].iloc[i - 1]:
+            out.iloc[i, out.columns.get_loc("Bear_FVG_Low")] = out["High"].iloc[i + 1]
+            out.iloc[i, out.columns.get_loc("Bear_FVG_High")] = out["Low"].iloc[i - 1]
 
-    return df
+    return out
 
 
 df = compute_analytics(data)
 
 # --- CALCULATE METRICS & ACTION SETUP ---
 latest_close = float(df["Close"].iloc[-1])
-prev_close = float(df["Close"].iloc[-2])
+prev_close = float(df["Close"].iloc[-2]) if len(df) >= 2 else latest_close
 price_change = latest_close - prev_close
-pct_change = (price_change / prev_close) * 100
+pct_change = (price_change / prev_close) * 100 if prev_close else 0.0
 day_high = float(df["High"].iloc[-1])
 day_low = float(df["Low"].iloc[-1])
 
@@ -214,13 +261,13 @@ resistance_level = round(float(df["High"].tail(20).max()), 2)
 
 # Action Setup Evaluation
 if pct_change >= 0 and df["EMA_9"].iloc[-1] > df["EMA_21"].iloc[-1]:
-  action_signal = "🟢 BUY (Long)"
-  stop_loss = round(day_low * 0.995, 2)
-  target = round(latest_close + (latest_close - stop_loss) * 2.0, 2)
+    action_signal = "🟢 BUY (Long)"
+    stop_loss = round(day_low * 0.995, 2)
+    target = round(latest_close + (latest_close - stop_loss) * 2.0, 2)
 else:
-  action_signal = "🔴 SELL (Short)"
-  stop_loss = round(day_high * 1.005, 2)
-  target = round(latest_close - (stop_loss - latest_close) * 2.0, 2)
+    action_signal = "🔴 SELL (Short)"
+    stop_loss = round(day_high * 1.005, 2)
+    target = round(latest_close - (stop_loss - latest_close) * 2.0, 2)
 
 # --- DASHBOARD METRICS BAR ---
 col1, col2, col3, col4 = st.columns(4)
@@ -430,7 +477,7 @@ fig.update_layout(
     legend=dict(
         orientation="h",
         yanchor="bottom",
-        y=1.06,  # Sits neatly above the chart without overlapping metrics
+        y=1.06,
         xanchor="left",
         x=0.0,
         bgcolor="rgba(0,0,0,0.4)",
