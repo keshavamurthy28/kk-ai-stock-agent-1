@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import re
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -12,7 +13,7 @@ st.title("📊 Advanced Smart Money Concepts (SMC) & Institutional FVG Terminal"
 
 with st.expander("📘 Beginner Guide: Key-Factor Stock Search, SMC Zones & TradingView Controls", expanded=False):
     st.markdown(
-        "- **Key-Factor Stock & Index Search:** Filter NSE stocks or indices (**NIFTY 50**, **NIFTY BANK**) by **Sector**, **Price Band**, or **Name/Symbol** (e.g., typing `data`, `nifty`, or selecting `Defence & Aerospace` brings up matching instruments).\n"
+        "- **Key-Factor Stock, Index & Option Search:** Filter NSE stocks or indices (**NIFTY 50**, **NIFTY BANK**) by **Sector**, **Price Band**, or **Name/Symbol**, or enter option queries like `NIFTY 26000CE` / `BANKNIFTY 64500PE` to plot the underlying structure and strike distance.\n"
         "- **Connected TradingView Toolbars:** Switch candle intervals (`1m` to `12M`) directly from the top chart bar and zoom date ranges (`1D` to `All`) from the bottom chart bar.\n"
         "- **Institutional SMC & VWAP Bands:** Combines **4H Fair Value Gaps (FVG)**, **Bullish & Bearish Order Blocks**, **BOS / CHoCH**, **Liquidity Sweeps (RVOL >= 1.5x)**, and **VWAP Standard Deviation Bands**.\n"
         "- **Risk & Profit Reminder:** Always verify live prices on your broker before trading and respect stop-loss levels—no setup guarantees profit. Not financial advice."
@@ -149,20 +150,81 @@ def _switch_timeframe(tf_label: str):
         st.session_state.adv_smc_range = "1d"
 
 
+def _resolve_ticker(sym_str: str) -> str:
+    s = " ".join(sym_str.strip().upper().split())
+    if not s:
+        return "LICHSGFIN.NS"
+    if s in {"NIFTY", "NIFTY50", "NIFTY 50", "^NSEI"}:
+        return "^NSEI"
+    if s in {"BANKNIFTY", "NIFTYBANK", "NIFTY BANK", "^NSEBANK"}:
+        return "^NSEBANK"
+    if s.startswith("^") or s.endswith(".NS") or s.endswith(".BO"):
+        return s
+    return f"{s}.NS"
+
+
+def _parse_indian_option_query(raw_symbol: str):
+    """Parse inputs like 'NIFTY 26000CE', 'BANKNIFTY 64500 PE', or 'RELIANCE 1350 CE'."""
+    cleaned = " ".join(raw_symbol.strip().upper().split())
+    match = re.match(r"^([A-Z0-9\s&.-]+?)\s*(\d+(?:\.\d+)?)\s*(CE|PE)$", cleaned)
+    if not match:
+        return None
+    under_raw, strike_str, opt_type = match.groups()
+    under_key = under_raw.strip()
+    under_ticker = _resolve_ticker(under_key)
+    under_label = under_key.replace(".NS", "")
+    return {
+        "raw_query": cleaned,
+        "underlying_label": under_label,
+        "underlying_ticker": under_ticker,
+        "strike": float(strike_str),
+        "option_type": opt_type,
+    }
+
+
+def _compute_strike_metrics(spot: float, strike: float, opt_type: str, step: float = 50.0):
+    diff_pts = strike - spot
+    diff_pct = (diff_pts / spot) * 100.0 if spot else 0.0
+    atm_strike = round(spot / step) * step if step > 0 else strike
+    strikes_from_atm = (strike - atm_strike) / step if step > 0 else 0.0
+
+    if abs(diff_pts) <= max(step * 0.25, spot * 0.001):
+        zone = "ATM (At-The-Money)"
+    elif opt_type == "CE":
+        zone = "ITM (In-The-Money)" if spot > strike else "OTM (Out-Of-The-Money)"
+    else:
+        zone = "ITM (In-The-Money)" if spot < strike else "OTM (Out-Of-The-Money)"
+
+    intrinsic = max(spot - strike, 0.0) if opt_type == "CE" else max(strike - spot, 0.0)
+    return {
+        "strike": strike,
+        "opt_type": opt_type,
+        "diff_pts": diff_pts,
+        "diff_pct": diff_pct,
+        "atm_strike": atm_strike,
+        "strikes_from_atm": strikes_from_atm,
+        "zone": zone,
+        "intrinsic": intrinsic,
+    }
+
+
 # --- TOP FILTER & SYMBOL SELECTION BAR ---
 kf1, kf2, kf3, kf4 = st.columns([1.4, 1.3, 1.5, 2.0])
 selected_sector = kf1.selectbox("🏷️ Filter by Sector", SECTOR_OPTIONS, index=0)
 selected_price_band = kf2.selectbox("💰 Filter by Price Tier", PRICE_BAND_OPTIONS, index=0)
 typed_query = (
     kf3.text_input(
-        "🔍 NSE Symbol, Index or Name",
+        "🔍 NSE Symbol, Index, Option or Name",
         value="LICHSGFIN",
-        placeholder="Type data, nifty, banknifty, hal...",
+        placeholder="Type data, nifty, nifty 26000ce, hal...",
     )
     .strip()
     .upper()
 )
-q_clean = typed_query.replace(".NS", "")
+parsed_option = _parse_indian_option_query(typed_query)
+q_clean = (
+    parsed_option["underlying_label"] if parsed_option else typed_query.replace(".NS", "")
+)
 
 
 def _matches_price_band(approx_p, band):
@@ -173,19 +235,6 @@ def _matches_price_band(approx_p, band):
     if band == "Above ₹2,000":
         return approx_p > 2000.0
     return True
-
-
-def _resolve_ticker(sym_str: str) -> str:
-    s = sym_str.strip().upper()
-    if not s:
-        return "LICHSGFIN.NS"
-    if s in {"NIFTY", "NIFTY50", "NIFTY 50", "^NSEI"}:
-        return "^NSEI"
-    if s in {"BANKNIFTY", "NIFTYBANK", "NIFTY BANK", "^NSEBANK"}:
-        return "^NSEBANK"
-    if s.startswith("^") or s.endswith(".NS") or s.endswith(".BO"):
-        return s
-    return f"{s}.NS"
 
 
 filtered_stocks = [
@@ -202,7 +251,15 @@ filtered_stocks = [
 ]
 
 with kf4:
-    if filtered_stocks:
+    if parsed_option:
+        raw_sym = parsed_option["underlying_label"]
+        ticker = parsed_option["underlying_ticker"]
+        st.text_input(
+            "📋 Option Contract Resolved to Underlying",
+            value=f"{parsed_option['raw_query']} → {ticker}",
+            disabled=True,
+        )
+    elif filtered_stocks:
         options_list = [f"{sym} — {name} [{sec}]" for sym, name, sec, _ in filtered_stocks]
         if q_clean and q_clean not in [s.upper() for s, _, _, _ in filtered_stocks]:
             custom_tk = _resolve_ticker(q_clean)
@@ -214,10 +271,11 @@ with kf4:
             key="adv_smc_nse_select",
         )
         raw_sym = selected_entry.split(" — ")[0].strip().upper()
+        ticker = _resolve_ticker(raw_sym)
     else:
         raw_sym = q_clean or "LICHSGFIN"
+        ticker = _resolve_ticker(raw_sym)
 
-ticker = _resolve_ticker(raw_sym)
 tf_choice = st.session_state.adv_smc_tf
 
 
@@ -295,6 +353,20 @@ else:
     df = df.reset_index(drop=True)
     ltp = float(df["Close"].iloc[-1])
     is_intraday_tf = tf_choice in ["1m", "2m", "3m", "5m", "10m", "15m", "30m", "45m", "1h", "2h", "3h", "4h"]
+
+    if parsed_option:
+        step_default = 50.0 if ticker == "^NSEI" else (100.0 if ticker == "^NSEBANK" else 10.0)
+        strike_metrics = _compute_strike_metrics(
+            ltp, parsed_option["strike"], parsed_option["option_type"], step=step_default
+        )
+        st.info(
+            f"**Option Query `{parsed_option['raw_query']}`:** `yfinance` does not stream NSE option candles directly, "
+            f"so this chart tracks **`{ticker}`** at **`{ltp:,.2f}`** — Strike **`{strike_metrics['strike']:,.0f} {strike_metrics['opt_type']}`** "
+            f"is **`{strike_metrics['zone']}`** (`{strike_metrics['diff_pts']:+.2f}` pts / `{strike_metrics['diff_pct']:+.2f}%`, "
+            f"ATM ≈ `{strike_metrics['atm_strike']:,.0f}`, intrinsic ≈ `₹{strike_metrics['intrinsic']:,.2f}`). "
+            "Check live option premium & OI on [NSE India Option Chain](https://www.nseindia.in/option-chain) or "
+            "[Sensibull Option Chain](https://web.sensibull.com/option-chain?tradingsymbol=NIFTY)."
+        )
 
     if not is_intraday_tf:
         df["Axis_Str"] = df["Time"].dt.strftime("%d %b '%y")
@@ -533,6 +605,19 @@ else:
         row=1,
         col=1,
     )
+
+    if parsed_option:
+        fig.add_hline(
+            y=parsed_option["strike"],
+            line_dash="dot",
+            line_color="#FFD700",
+            line_width=1.4,
+            annotation_text=f"Strike {parsed_option['strike']:,.0f} {parsed_option['option_type']}",
+            annotation_position="top left",
+            annotation_font_color="#FFD700",
+            row=1,
+            col=1,
+        )
 
     if "VWAP" in selected_indicators:
         fig.add_trace(
@@ -935,6 +1020,8 @@ else:
     # Focused Y-Axis Range so Far SMC Zones Don't Squash Recent Candles
     vis_df = df.iloc[start_idx:] if not df.iloc[start_idx:].empty else df
     y_vals = [float(vis_df["Low"].min()), float(vis_df["High"].max()), ltp]
+    if parsed_option:
+        y_vals.append(parsed_option["strike"])
     if "VWAP" in selected_indicators and not vis_df["VWAP"].isna().all():
         y_vals.extend([float(vis_df["VWAP"].min()), float(vis_df["VWAP"].max())])
     if "20 EMA" in selected_indicators and not vis_df["EMA20"].isna().all():
