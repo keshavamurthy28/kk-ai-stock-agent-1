@@ -202,4 +202,7 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 10:54:22,2026-12-14 10:54,10_Live_Market_Spurt_Scanner,PAGE_AUDIT,10_Live_Market_Spurt_Scanner_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
 2026-12-14 10:54:37,2026-12-14 10:54,12_Institutional_Bulk_Deals,PAGE_AUDIT,12_Institutional_Bulk_Deals_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
 2026-12-14 10:54:39,2026-12-14 10:54,13_FII_Stock_Tracker,PAGE_AUDIT,13_FII_Stock_Tracker_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
-2026-12-14 10:58:42,2026-12-14 10:55,0002_Index,Index & Options,NIFTY_25900_WAIT,25883.9,-0.15,0.85,25900.0,SKIP TRADE (Score +20 needs ±55 confirmed strength (Global Neutral)),25900,WAIT,62.18,49.74,139.1,159.96,Standard BS Reference (Verify on Kite)
+2026-12-14 10:58:42,2026-12-14 10:55,0002_Index,Index & Options,NIFTY_25900_WAIT,25883.9,-0.15,0.85,25900.0,SKIP TRADE (Score +20 needs ±55 confirmed strength (Global Neutral)),25900,WAIT,62.18,49.74,139.1,159.96,
+2026-12-14 10:58:44,2026-12-14 10:58,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
+2026-12-14 10:59:45,2026-12-14 10:59,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
+2026-12-14 11:00:01,2026-12-14 11:00,0002_Index,Index & Options,NIFTY_25900_WAIT,25892.05,-0.11,0.85,25900.0,SKIP TRADE (Score +40 needs ±55 confirmed strength (Global Neutral)),25900,WAIT,65.89,52.71,142.81,164.23,Standard BS Reference (Verify on Kite)
