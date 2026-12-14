@@ -715,12 +715,13 @@ def evaluate_target_progress(
 def end_of_page_auto_record(page_name: str) -> None:
     """
     Records page visits and pulled setups strictly for `page_name` continuously
-    without lockouts.
+    without lockouts, preserving every distinct minute/time popup.
     """
     page_id = canonical_page_name(page_name)
     now_ist = _now_ist()
     ts_ist = now_ist.strftime("%Y-%m-%d %H:%M:%S")
     bucket_ist = now_ist.strftime("%Y-%m-%d %H:%M")
+    time_bucket_tag = now_ist.strftime("%Y%m%d_%H%M")
     market_open = _is_market_open_ist(now_ist)
 
     auto_record_enabled = bool(st.session_state.get("auto_record_all_pages", True))
@@ -805,7 +806,7 @@ def end_of_page_auto_record(page_name: str) -> None:
             if cand["entry"] <= 0:
                 continue
             src_page = canonical_page_name(cand["page"] or page_id)
-            trade_id = f"TRK_{now_ist.strftime('%Y%m%d')}_{src_page}_{cand['symbol']}"
+            trade_id = f"TRK_{time_bucket_tag}_{src_page}_{cand['symbol']}"
             if trade_id in existing_ids:
                 continue
 
