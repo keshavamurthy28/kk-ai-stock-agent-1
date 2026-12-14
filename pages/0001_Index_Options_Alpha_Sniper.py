@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import time
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -38,7 +39,9 @@ is_market_open = (
 PAGE_KEY = "0001_Index_Options_Alpha_Sniper"
 ADVANCE_ALERT_POINTS = 40.0
 MIN_ROOM_TO_FENCE_PTS = 15.0
-MIN_CONVICTION_SCORE = 35
+MIN_CONVICTION_SCORE = 55
+HOLD_EXIT_SCORE = 20
+MIN_TREND_ADX = 18.0
 LOT_SIZE = 65  # Current Nifty 50 lot size
 AUTO_RECORD_SECONDS = 300  # 5 minutes
 TRACKER_CSV_PATH = Path("data/market_tracker_log.csv")
@@ -188,6 +191,122 @@ def _estimate_bs_option_price(
     return round(max(float(price), 3.5), 2)
 
 
+# ---------------------------------------------------------
+# FREE KITE WEB COPY-PASTE OPTION CHAIN PARSER (ZERO API COST)
+# ---------------------------------------------------------
+def parse_pasted_kite_option_chain(
+    raw_text: str,
+    spot_ltp: float,
+    dte_days: int,
+    iv_pct: float,
+) -> dict | None:
+    """
+    Parses text copied directly (Ctrl+A -> Ctrl+C) from Zerodha Kite Web's free Option Chain tab.
+    Extracts Strike, Call/Put LTP, Call/Put Chg %, Call/Put OI (lakhs), Call/Put OI Chg %, PCR & Max Pain.
+    """
+    if not raw_text or len(raw_text.strip()) < 20:
+        return None
+
+    clean_text = raw_text.replace(",", "")
+    row_pattern = re.compile(
+        r"([+-]?\d+(?:\.\d+)?)%\s+"
+        r"(\d+(?:\.\d+)?)\s+"
+        r"([+-]?\d+(?:\.\d+)?)%\s+"
+        r"(\d+(?:\.\d+)?)\s+"
+        r"(2\d{4})\s+"
+        r"(\d+(?:\.\d+)?)\s+"
+        r"([+-]?\d+(?:\.\d+)?)%\s+"
+        r"(\d+(?:\.\d+)?)\s+"
+        r"([+-]?\d+(?:\.\d+)?)%"
+    )
+
+    matches = row_pattern.findall(clean_text)
+    if not matches:
+        return None
+
+    chain_rows = []
+    total_ce_oi = 0.0
+    total_pe_oi = 0.0
+
+    for m in matches:
+        ce_oi_chg = float(m[0])
+        ce_oi_l = float(m[1])
+        ce_chg = float(m[2])
+        ce_ltp = float(m[3])
+        strike = float(m[4])
+        pe_ltp = float(m[5])
+        pe_chg = float(m[6])
+        pe_oi_l = float(m[7])
+        pe_oi_chg = float(m[8])
+
+        if not (15000 <= strike <= 35000 and int(strike) % 50 == 0):
+            continue
+
+        total_ce_oi += ce_oi_l * 100000.0
+        total_pe_oi += pe_oi_l * 100000.0
+        chain_rows.append({
+            "strike": strike,
+            "ce_oi": ce_oi_l * 100000.0,
+            "pe_oi": pe_oi_l * 100000.0,
+            "ce_ltp": ce_ltp,
+            "pe_ltp": pe_ltp,
+            "ce_pchange": ce_chg,
+            "pe_pchange": pe_chg,
+            "ce_oi_chg_pct": ce_oi_chg,
+            "pe_oi_chg_pct": pe_oi_chg,
+        })
+
+    if not chain_rows:
+        return None
+
+    dedup = {r["strike"]: r for r in chain_rows}
+    sorted_rows = [dedup[k] for k in sorted(dedup.keys())]
+
+    pcr_match = re.search(r"PCR\s*[:\n\s]+(\d+(?:\.\d+)?)", clean_text, re.IGNORECASE)
+    pcr = (
+        float(pcr_match.group(1))
+        if pcr_match
+        else (round(total_pe_oi / total_ce_oi, 2) if total_ce_oi > 0 else 1.0)
+    )
+
+    mp_match = re.search(r"Max\s*Pain\s*[:\n\s]+(2\d{4})", clean_text, re.IGNORECASE)
+    if mp_match:
+        max_pain_strike = float(mp_match.group(1))
+    else:
+        min_pain = float("inf")
+        max_pain_strike = float(round(spot_ltp / 50) * 50)
+        for pin_row in sorted_rows:
+            pin = pin_row["strike"]
+            pain = sum(
+                (pin - r["strike"]) * r["pe_oi"]
+                if pin > r["strike"]
+                else (r["strike"] - pin) * r["ce_oi"]
+                if pin < r["strike"]
+                else 0.0
+                for r in sorted_rows
+            )
+            if pain < min_pain:
+                min_pain = pain
+                max_pain_strike = pin
+
+    atm_row = min(sorted_rows, key=lambda r: abs(r["strike"] - spot_ltp))
+    atm_int = int(round(atm_row["strike"]))
+    ce_est = _estimate_bs_option_price(spot_ltp, float(atm_int), dte_days, "CE", iv_pct=iv_pct)
+    pe_est = _estimate_bs_option_price(spot_ltp, float(atm_int), dte_days, "PE", iv_pct=iv_pct)
+
+    return {
+        "ExpiryUsed": "Pasted Kite Web Chain",
+        "PCR": pcr,
+        "MaxPain": float(max_pain_strike),
+        "ATMStrike": atm_int,
+        "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else ce_est,
+        "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else pe_est,
+        "ATM_Row": atm_row,
+        "Source": "Free Pasted Kite Web Chain",
+        "IsLive": True,
+    }
+
+
 def _get_kite_credentials() -> tuple[str, str]:
     sec = {}
     try:
@@ -251,7 +370,6 @@ def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
 
 @st.cache_data(ttl=15)
 def fetch_kite_option_chain_data(spot_ltp: float, expiry_iso: str, api_key: str, access_token: str):
-    """Matches Index page's Kite option chain source (PCR, Max Pain, ATM LTP)."""
     opts_df = _fetch_kite_nifty_instruments(api_key, access_token)
     if opts_df.empty:
         return None
@@ -297,17 +415,33 @@ def fetch_kite_option_chain_data(spot_ltp: float, expiry_iso: str, api_key: str,
 
             ltp = float(q_item.get("last_price", 0.0) or 0.0)
             oi = float(q_item.get("oi", 0.0) or 0.0)
+            net_chg = float(q_item.get("net_change", 0.0) or 0.0)
+            prev_c = max(ltp - net_chg, 0.01)
+            pchange = round((net_chg / prev_c) * 100.0, 2) if net_chg != 0 else 0.0
 
             entry = by_strike.setdefault(
-                strike, {"strike": strike, "ce_oi": 0.0, "pe_oi": 0.0, "ce_ltp": 0.0, "pe_ltp": 0.0}
+                strike,
+                {
+                    "strike": strike,
+                    "ce_oi": 0.0,
+                    "pe_oi": 0.0,
+                    "ce_ltp": 0.0,
+                    "pe_ltp": 0.0,
+                    "ce_pchange": 0.0,
+                    "pe_pchange": 0.0,
+                    "ce_oi_chg_pct": 0.0,
+                    "pe_oi_chg_pct": 0.0,
+                },
             )
             if otype == "CE":
                 entry["ce_oi"] = oi
                 entry["ce_ltp"] = ltp
+                entry["ce_pchange"] = pchange
                 total_ce_oi += oi
             elif otype == "PE":
                 entry["pe_oi"] = oi
                 entry["pe_ltp"] = ltp
+                entry["pe_pchange"] = pchange
                 total_pe_oi += oi
 
         chain_rows = [by_strike[k] for k in sorted(by_strike.keys())]
@@ -338,6 +472,7 @@ def fetch_kite_option_chain_data(spot_ltp: float, expiry_iso: str, api_key: str,
             "ATMStrike": int(round(atm_row["strike"])),
             "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else 132.0,
             "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else 135.0,
+            "ATM_Row": atm_row,
             "Source": f"Live Kite ({matched_date.strftime('%d %b %Y')})",
             "IsLive": True,
         }
@@ -345,27 +480,61 @@ def fetch_kite_option_chain_data(spot_ltp: float, expiry_iso: str, api_key: str,
         return None
 
 
-@st.cache_data(ttl=15)
-def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
-    """Fallback NSE option chain lookup aligned to selected expiry_iso."""
-    nse_oc_fn = None
+def _fetch_nse_json_direct() -> dict | None:
+    """Fetches NSE India Option Chain JSON directly using browser session cookies (100% free)."""
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": "https://www.nseindia.com/option-chain",
+    }
     try:
-        from nsepython import nse_optionchain_scalar as _fn
+        sess = requests.Session()
+        sess.get("https://www.nseindia.com/option-chain", headers=headers, timeout=8)
+        resp = sess.get(
+            "https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY",
+            headers=headers,
+            timeout=10,
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, dict) and data.get("records", {}).get("data"):
+                return data
+    except Exception:
+        pass
+    return None
 
-        nse_oc_fn = _fn
-    except ImportError:
+
+@st.cache_data(ttl=20)
+def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
+    """100% free NSE option chain connector (direct session + nsepython fallback)."""
+    oc_data = _fetch_nse_json_direct()
+    if not oc_data:
+        nse_oc_fn = None
         try:
-            from nsepythonserver import nse_optionchain_scalar as _fn
+            from nsepython import nse_optionchain_scalar as _fn
 
             nse_oc_fn = _fn
         except ImportError:
+            try:
+                from nsepythonserver import nse_optionchain_scalar as _fn
+
+                nse_oc_fn = _fn
+            except ImportError:
+                return None
+
+        try:
+            oc_data, _, _, _ = nse_oc_fn("NIFTY")
+        except Exception:
             return None
+
+    if not isinstance(oc_data, dict):
+        return None
 
     try:
-        oc_data, _, _, _ = nse_oc_fn("NIFTY")
-        if not isinstance(oc_data, dict):
-            return None
-
         records = oc_data.get("records", {}).get("data", [])
         expiries = oc_data.get("records", {}).get("expiryDates", [])
         if not records or not expiries:
@@ -404,11 +573,25 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
             pe_oi = float(pe.get("openInterest", 0) or 0)
             ce_ltp = float(ce.get("lastPrice", 0) or 0)
             pe_ltp = float(pe.get("lastPrice", 0) or 0)
+            ce_pchange = float(ce.get("pChange", 0) or 0)
+            pe_pchange = float(pe.get("pChange", 0) or 0)
+            ce_oi_chg_pct = float(ce.get("pchangeinOpenInterest", 0) or 0)
+            pe_oi_chg_pct = float(pe.get("pchangeinOpenInterest", 0) or 0)
 
             total_ce_oi += ce_oi
             total_pe_oi += pe_oi
             chain_rows.append(
-                {"strike": float(strike), "ce_oi": ce_oi, "pe_oi": pe_oi, "ce_ltp": ce_ltp, "pe_ltp": pe_ltp}
+                {
+                    "strike": float(strike),
+                    "ce_oi": ce_oi,
+                    "pe_oi": pe_oi,
+                    "ce_ltp": ce_ltp,
+                    "pe_ltp": pe_ltp,
+                    "ce_pchange": ce_pchange,
+                    "pe_pchange": pe_pchange,
+                    "ce_oi_chg_pct": ce_oi_chg_pct,
+                    "pe_oi_chg_pct": pe_oi_chg_pct,
+                }
             )
 
         if not chain_rows:
@@ -438,7 +621,8 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
             "ATMStrike": int(round(atm_row["strike"])),
             "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else 132.0,
             "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else 135.0,
-            "Source": f"Live NSE ({target_expiry})",
+            "ATM_Row": atm_row,
+            "Source": f"Free Live NSE ({target_expiry})",
             "IsLive": True,
         }
     except Exception:
@@ -572,10 +756,6 @@ def auto_record_sniper_snapshot(
     force_outside_hours: bool = False,
     log_to_profit_analyser: bool = True,
 ) -> tuple[bool, str]:
-    """
-    Records one 5-minute snapshot during IST market hours (09:15-15:30, Mon-Fri)
-    while this page is open, and updates Profit Analyser session structures.
-    """
     now_z = datetime.now(IST_ZONE)
     bucket = _five_min_bucket(now_z)
     market_open_now = now_z.weekday() < 5 and dt_time(9, 15) <= now_z.time() <= dt_time(15, 30)
@@ -642,31 +822,36 @@ kite_api_key, kite_access_token = _get_kite_credentials()
 # ---------------------------------------------------------
 # HEADER & TOP REFRESH BAR
 # ---------------------------------------------------------
-head_col1, head_col2 = st.columns([3, 1])
+head_col1, head_col2 = st.columns([3, 1.2])
 with head_col1:
-    st.title("⚡ Nifty Options Quick Guide (Guardrailed Advance Signal)")
+    st.title("⚡ Nifty Options Alpha Sniper (Confirmed MTF + OI Guardrails)")
     st.markdown(
-        "Loss-filtered guide for **buying Nifty CE (Call) or PE (Put)**—enforces **VWAP + trend + room-to-fence** checks, "
-        "blocks poor intraday timing windows, shows **40-point triggers**, and sizes risk transparently."
+        "Confirmed **1H + Intraday MTF + Global Macro + OI Writing Guardrail** guide for **buying Nifty CE or PE** — "
+        "supports **100% free NSE sync & Kite Web copy-paste**, blocks **Call/Put writing traps & Max Pain pinning**, and latches confirmed signals."
     )
 
 with head_col2:
     st.markdown("<br>", unsafe_allow_html=True)
-    r_col1, r_col2 = st.columns([1.2, 1])
+    r_col1, r_col2, r_col3 = st.columns([1.2, 1, 1])
     with r_col1:
         if st.button("🔄 Refresh Now", type="primary", use_container_width=True):
             st.cache_data.clear()
-            st.toast("Updating Nifty & Option Chain...", icon="⚡")
+            st.toast("Updating Nifty, Macro & Option Chain...", icon="⚡")
             st.rerun()
     with r_col2:
         auto_refresh = st.toggle("Auto (60s)", value=False)
+    with r_col3:
+        if st.button("🔓 Reset Latch", use_container_width=True):
+            st.session_state["sniper_nifty_latch"] = None
+            st.toast("Signal latch cleared.", icon="🔓")
+            st.rerun()
     market_badge = "🟢 Market Open" if is_market_open else "🟡 Market Closed"
     st.caption(f"{market_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
 
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 1. CONTROLS (ACTIVE EXPIRY, LOTS, SPEED, RISK & AUTO-LOG)
+# 1. CONTROLS & FREE KITE WEB OPTION CHAIN COPY-PASTE BOX
 # ---------------------------------------------------------
 col_c1, col_c2, col_c3, col_c4 = st.columns([2, 1.4, 1.4, 1.2])
 
@@ -696,7 +881,7 @@ with col_c4:
     allow_estimated_action = st.toggle(
         "Allow Est. Prem. Sizing",
         value=True,
-        help="Allows valid CE/PE signals to execute and log using Black-Scholes estimated premiums when live Kite/NSE chain is offline.",
+        help="Allows valid CE/PE signals to execute and log using Black-Scholes estimated premiums when live NSE/pasted chain is offline.",
     )
     log_to_pa = st.toggle(
         "Push to Profit Analyser",
@@ -708,6 +893,30 @@ with col_c4:
         value=False,
         help="Allow recording outside 09:15–15:30 IST while testing.",
     )
+
+with st.expander("📋 Paste Free Kite Web Option Chain Text (Ctrl+A → Ctrl+C from Kite — 100% Free)", expanded=False):
+    st.caption(
+        "**No Kite API charges needed:** Open Kite Web → NIFTY Option Chain → press **Ctrl+A** then **Ctrl+C** → paste below. "
+        "Automatically detects Call/Put writing walls, straddle decay, PCR & Max Pain."
+    )
+    pasted_chain_text = st.text_area(
+        "Paste Kite Option Chain text here",
+        value=st.session_state.get("pasted_kite_chain_text", ""),
+        height=105,
+        placeholder="Paste copied text from Kite Option Chain here (strikes, Call LTP, Put LTP, OI lakhs, PCR, Max Pain)...",
+        key="sniper_kite_chain_paste_box",
+    )
+    p_col1, p_col2 = st.columns([1, 1])
+    with p_col1:
+        if st.button("✅ Apply Pasted Option Chain", use_container_width=True):
+            st.session_state["pasted_kite_chain_text"] = pasted_chain_text
+            st.session_state["sniper_nifty_latch"] = None
+            st.rerun()
+    with p_col2:
+        if st.button("🗑️ Clear Pasted Chain (Use Free NSE Auto-Sync)", use_container_width=True):
+            st.session_state["pasted_kite_chain_text"] = ""
+            st.session_state["sniper_nifty_latch"] = None
+            st.rerun()
 
 qty_map = {
     f"1 Lot ({LOT_SIZE} Qty)": LOT_SIZE,
@@ -729,8 +938,62 @@ period_val, interval_val = tf_map[timeframe_choice]
 
 
 # ---------------------------------------------------------
-# 2. PREDICTIVE TREND & GUARDRAIL ENGINE
+# 2. CONFIRMED MTF, MACRO, OI WRITING & HYSTERESIS ENGINE
 # ---------------------------------------------------------
+def _compute_adx(df: pd.DataFrame, period: int = 14) -> pd.Series:
+    high, low, close = df["High"], df["Low"], df["Close"]
+    plus_dm = high.diff().clip(lower=0)
+    minus_dm = (-low.diff()).clip(lower=0)
+    plus_dm = plus_dm.where(plus_dm > minus_dm, 0.0)
+    minus_dm = minus_dm.where(minus_dm > plus_dm, 0.0)
+    tr = pd.concat(
+        [(high - low), (high - close.shift(1)).abs(), (low - close.shift(1)).abs()],
+        axis=1,
+    ).max(axis=1)
+    atr = tr.ewm(alpha=1 / period, adjust=False).mean().replace(0, np.nan)
+    plus_di = 100 * (plus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr)
+    minus_di = 100 * (minus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr)
+    dx = (100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)).fillna(0)
+    return dx.ewm(alpha=1 / period, adjust=False).mean()
+
+
+@st.cache_data(ttl=120)
+def fetch_global_macro_bias() -> dict[str, Any]:
+    tickers = {"SP500": "^GSPC", "NASDAQ": "^IXIC", "USDINR": "USDINR=X", "VIX": "^INDIAVIX"}
+    changes: dict[str, float] = {}
+    for label, sym in tickers.items():
+        try:
+            h = yf.Ticker(sym).history(period="5d", interval="1d", auto_adjust=True)
+            if h is not None and len(h) >= 2:
+                prev_c = float(h["Close"].iloc[-2])
+                curr_c = float(h["Close"].iloc[-1])
+                changes[label] = round(((curr_c - prev_c) / prev_c) * 100.0, 2) if prev_c > 0 else 0.0
+            else:
+                changes[label] = 0.0
+        except Exception:
+            changes[label] = 0.0
+
+    macro_score = 0
+    notes = []
+    if changes["SP500"] >= 0.4 and changes["NASDAQ"] >= 0.4:
+        macro_score += 10
+        notes.append(f"US Green (S&P {changes['SP500']:+.2f}%)")
+    elif changes["SP500"] <= -0.4 and changes["NASDAQ"] <= -0.4:
+        macro_score -= 10
+        notes.append(f"US Red (S&P {changes['SP500']:+.2f}%)")
+
+    if changes["USDINR"] >= 0.35:
+        macro_score -= 5
+        notes.append(f"INR Weak ({changes['USDINR']:+.2f}%)")
+    elif changes["USDINR"] <= -0.25:
+        macro_score += 5
+
+    if changes["VIX"] >= 8.0:
+        notes.append(f"VIX Spike ({changes['VIX']:+.1f}%)")
+
+    return {"macro_score": macro_score, "changes": changes, "summary": " | ".join(notes) or "Global Neutral"}
+
+
 @st.cache_data(ttl=15)
 def fetch_predictive_nifty_engine(
     expiry_label: str,
@@ -740,26 +1003,34 @@ def fetch_predictive_nifty_engine(
     interval: str,
     api_key: str,
     access_token: str,
-    allow_est: bool,
+    pasted_chain_raw: str,
 ):
     nifty = yf.Ticker("^NSEI")
     vix = yf.Ticker("^INDIAVIX")
 
     df = nifty.history(period=period, interval=interval, auto_adjust=True)
+    df_1h = nifty.history(period="1mo", interval="1h", auto_adjust=True)
+    df_1d = nifty.history(period="5d", interval="1d", auto_adjust=True)
     df_vix = vix.history(period="2d", interval="1d", auto_adjust=True)
 
-    if df is None or df.empty or len(df) < 30:
+    if df is None or df.empty or len(df) < 35:
         return None
 
     kite_spot = fetch_kite_spot_ltp(api_key, access_token)
     spot_ltp = float(kite_spot) if kite_spot is not None else float(df["Close"].iloc[-1])
-    prev_close = float(df["Close"].iloc[-2])
-    spot_chg = round(((spot_ltp - prev_close) / prev_close) * 100, 2)
+    prev_day_close = (
+        float(df_1d["Close"].iloc[-2])
+        if (df_1d is not None and len(df_1d) >= 2)
+        else float(df["Close"].iloc[-2])
+    )
+    spot_chg = round(((spot_ltp - prev_day_close) / prev_day_close) * 100, 2)
     current_vix = round(float(df_vix["Close"].iloc[-1]), 2) if not df_vix.empty else 15.57
 
+    # Closed candle (-2) evaluation to prevent mid-bar flickering
     df["EMA9"] = df["Close"].ewm(span=9, adjust=False).mean()
     df["EMA20"] = df["Close"].ewm(span=20, adjust=False).mean()
     df["EMA50"] = df["Close"].ewm(span=50, adjust=False).mean()
+    df["ADX"] = _compute_adx(df, 14)
 
     typical_price = (df["High"] + df["Low"] + df["Close"]) / 3.0
     if df["Volume"].sum() > 0:
@@ -770,15 +1041,17 @@ def fetch_predictive_nifty_engine(
     else:
         df["VWAP"] = typical_price.rolling(20, min_periods=1).mean()
 
-    vwap_val = float(df["VWAP"].iloc[-1])
-    above_vwap = spot_ltp > vwap_val
+    c_close = float(df["Close"].iloc[-2])
+    vwap_val = float(df["VWAP"].iloc[-2])
+    above_vwap = (c_close > vwap_val) and (spot_ltp > vwap_val)
+    below_vwap = (c_close < vwap_val) and (spot_ltp < vwap_val)
 
     delta = df["Close"].diff()
     gain = delta.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
     loss = (-delta.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
     rs = gain / loss.replace(0, np.nan)
     df["RSI"] = 100 - (100 / (1 + rs))
-    latest_rsi = float(df["RSI"].iloc[-1])
+    latest_rsi = float(df["RSI"].iloc[-2])
     prev_rsi = float(df["RSI"].iloc[-4])
     rsi_slope = round(latest_rsi - prev_rsi, 2)
 
@@ -787,23 +1060,46 @@ def fetch_predictive_nifty_engine(
     df["MACD"] = ema12 - ema26
     df["MACD_Signal"] = df["MACD"].ewm(span=9, adjust=False).mean()
     df["MACD_Hist"] = df["MACD"] - df["MACD_Signal"]
-    hist_now = float(df["MACD_Hist"].iloc[-1])
-    hist_prev = float(df["MACD_Hist"].iloc[-2])
+    hist_now = float(df["MACD_Hist"].iloc[-2])
+    hist_prev = float(df["MACD_Hist"].iloc[-3])
+    adx_now = float(df["ADX"].iloc[-2])
 
-    recent_window = df.tail(20)
-    resistance_level = round(float(recent_window["High"].max()), 2)
-    support_level = round(float(recent_window["Low"].min()), 2)
+    # Higher timeframe 1H structural confirmation
+    htf_bias = "NEUTRAL"
+    if df_1h is not None and len(df_1h) >= 30:
+        h_ema20 = float(df_1h["Close"].ewm(span=20, adjust=False).mean().iloc[-2])
+        h_ema50 = float(df_1h["Close"].ewm(span=50, adjust=False).mean().iloc[-2])
+        h_close = float(df_1h["Close"].iloc[-2])
+        if h_close > h_ema20 and h_ema20 >= h_ema50:
+            htf_bias = "BULLISH"
+        elif h_close < h_ema20 and h_ema20 <= h_ema50:
+            htf_bias = "BEARISH"
 
-    score = 0
-    plain_reasons = []
+    # True intraday/session structural fences (PDH/PDL/TDH/TDL)
+    today_date = df.index[-1].date()
+    today_df = df[df.index.date == today_date]
+    prev_df = df[df.index.date < today_date]
+    pdh = float(prev_df.tail(26)["High"].max()) if not prev_df.empty else float(df["High"].max())
+    pdl = float(prev_df.tail(26)["Low"].min()) if not prev_df.empty else float(df["Low"].min())
+    tdh = float(today_df["High"].max()) if not today_df.empty else pdh
+    tdl = float(today_df["Low"].min()) if not today_df.empty else pdl
 
-    if df["EMA9"].iloc[-1] > df["EMA20"].iloc[-1] > df["EMA50"].iloc[-1]:
+    ceilings = [lvl for lvl in (pdh, tdh) if lvl > spot_ltp + 5.0]
+    floors = [lvl for lvl in (pdl, tdl) if lvl < spot_ltp - 5.0]
+    resistance_level = round(min(ceilings) if ceilings else max(pdh, tdh, spot_ltp + 60.0), 2)
+    support_level = round(max(floors) if floors else min(pdl, tdl, spot_ltp - 60.0), 2)
+
+    macro = fetch_global_macro_bias()
+    score = macro["macro_score"]
+    plain_reasons = [f"1H:{htf_bias}", f"ADX:{adx_now:.0f}"]
+
+    if df["EMA9"].iloc[-2] > df["EMA20"].iloc[-2] > df["EMA50"].iloc[-2]:
         score += 30
         plain_reasons.append("Trend lines aligned UP")
-    elif df["EMA9"].iloc[-1] < df["EMA20"].iloc[-1] < df["EMA50"].iloc[-1]:
+    elif df["EMA9"].iloc[-2] < df["EMA20"].iloc[-2] < df["EMA50"].iloc[-2]:
         score -= 30
         plain_reasons.append("Trend lines aligned DOWN")
-    elif df["EMA9"].iloc[-1] > df["EMA20"].iloc[-1]:
+    elif df["EMA9"].iloc[-2] > df["EMA20"].iloc[-2]:
         score += 15
         plain_reasons.append("Fast trend slightly UP")
     else:
@@ -812,41 +1108,51 @@ def fetch_predictive_nifty_engine(
 
     if above_vwap:
         score += 20
-        plain_reasons.append("Spot ABOVE VWAP")
-    else:
+        plain_reasons.append("Closed & Spot ABOVE VWAP")
+    elif below_vwap:
         score -= 20
-        plain_reasons.append("Spot BELOW VWAP")
+        plain_reasons.append("Closed & Spot BELOW VWAP")
 
-    if latest_rsi > 55 and rsi_slope > 0:
-        score += 25
-        plain_reasons.append("RSI rising above 55")
-    elif latest_rsi < 45 and rsi_slope < 0:
-        score -= 25
-        plain_reasons.append("RSI falling below 45")
+    if latest_rsi > 56 and rsi_slope > 0:
+        score += 20
+        plain_reasons.append("RSI rising above 56")
+    elif latest_rsi < 44 and rsi_slope < 0:
+        score -= 20
+        plain_reasons.append("RSI falling below 44")
     elif rsi_slope > 3:
-        score += 15
+        score += 10
         plain_reasons.append("RSI bouncing UP")
     elif rsi_slope < -3:
-        score -= 15
+        score -= 10
         plain_reasons.append("RSI slipping DOWN")
 
     if hist_now > 0 and hist_now > hist_prev:
-        score += 25
+        score += 20
         plain_reasons.append("MACD expanding UP")
     elif hist_now < 0 and hist_now < hist_prev:
-        score -= 25
+        score -= 20
         plain_reasons.append("MACD expanding DOWN")
     elif hist_now > hist_prev:
-        score += 10
-        plain_reasons.append("Downward push slowing")
+        score += 5
     else:
-        score -= 10
-        plain_reasons.append("Upward push slowing")
+        score -= 5
+
+    if htf_bias == "BULLISH":
+        score += 15
+    elif htf_bias == "BEARISH":
+        score -= 15
 
     atm_strike = int(round(spot_ltp / 50) * 50)
-    kite_oc = fetch_kite_option_chain_data(spot_ltp, expiry_iso, api_key, access_token)
-    nse_oc = None if kite_oc else fetch_live_nse_option_chain(spot_ltp, expiry_iso)
-    oc_data = kite_oc or nse_oc
+    # Priority 1: Free Pasted Kite Web Option Chain
+    pasted_oc = parse_pasted_kite_option_chain(pasted_chain_raw, spot_ltp, dte_days=dte, iv_pct=current_vix)
+    # Priority 2: Optional Kite API (if configured)
+    kite_oc = None if pasted_oc else fetch_kite_option_chain_data(spot_ltp, expiry_iso, api_key, access_token)
+    # Priority 3: Free Direct NSE India Option Chain
+    nse_oc = None if (pasted_oc or kite_oc) else fetch_live_nse_option_chain(spot_ltp, expiry_iso)
+    oc_data = pasted_oc or kite_oc or nse_oc
+
+    oc_ce_blocked = ""
+    oc_pe_blocked = ""
 
     if oc_data:
         pcr = oc_data["PCR"]
@@ -863,35 +1169,50 @@ def fetch_predictive_nifty_engine(
         elif pcr <= 0.70:
             score -= 10
             plain_reasons.append(f"Call pressure heavy (PCR {pcr})")
+
+        # INSTITUTIONAL OI WRITING & MAX PAIN PINNING GUARDRAIL
+        atm_row = oc_data.get("ATM_Row") or {}
+        ce_ltp_chg = float(atm_row.get("ce_pchange", 0.0))
+        pe_ltp_chg = float(atm_row.get("pe_pchange", 0.0))
+        ce_oi_chg = float(atm_row.get("ce_oi_chg_pct", 0.0))
+        pe_oi_chg = float(atm_row.get("pe_oi_chg_pct", 0.0))
+
+        if ce_ltp_chg < -10.0 and pe_ltp_chg < -10.0 and abs(spot_ltp - max_pain) <= 35.0:
+            pin_msg = (
+                f"Max Pain Pin @ ₹{max_pain:,.0f} (CE {ce_ltp_chg:+.1f}%, PE {pe_ltp_chg:+.1f}% straddle decay)"
+            )
+            oc_ce_blocked = pin_msg
+            oc_pe_blocked = pin_msg
+            plain_reasons.append(pin_msg)
+        elif ce_ltp_chg < -5.0 and ce_oi_chg > 20.0:
+            score -= 25
+            oc_ce_blocked = (
+                f"Heavy Call Writing at {rec_strike} CE (LTP {ce_ltp_chg:+.1f}%, OI {ce_oi_chg:+.1f}%)"
+            )
+            plain_reasons.append(oc_ce_blocked)
+
+        if not oc_pe_blocked and pe_ltp_chg < -5.0 and pe_oi_chg > 20.0:
+            score += 25
+            oc_pe_blocked = (
+                f"Heavy Put Writing at {rec_strike} PE (LTP {pe_ltp_chg:+.1f}%, OI {pe_oi_chg:+.1f}%)"
+            )
+            plain_reasons.append(oc_pe_blocked)
     else:
         pcr = 0.86
-        max_pain = float(round((support_level + resistance_level) / 100) * 50)
+        max_pain = float(round(spot_ltp / 100) * 100)
         rec_strike = atm_strike
         live_ce_prem = _estimate_bs_option_price(spot_ltp, float(rec_strike), dte, "CE", iv_pct=current_vix)
         live_pe_prem = _estimate_bs_option_price(spot_ltp, float(rec_strike), dte, "PE", iv_pct=current_vix)
-        oc_source = "Estimated BS Fallback (Verify on Kite)"
+        oc_source = "Estimated BS Fallback (Paste Kite Chain above for live OI)"
         is_live_oc = False
 
-    score = max(-100, min(100, score))
-
+    score = max(-100, min(100, int(score)))
     dist_up_pts = round(resistance_level - spot_ltp, 1)
     dist_down_pts = round(spot_ltp - support_level, 1)
     ce_40pt_trigger = round(resistance_level - ADVANCE_ALERT_POINTS, 2)
     pe_40pt_trigger = round(support_level + ADVANCE_ALERT_POINTS, 2)
     pts_to_ce_40 = round(max(ce_40pt_trigger - spot_ltp, 0.0), 1)
     pts_to_pe_40 = round(max(spot_ltp - pe_40pt_trigger, 0.0), 1)
-
-    # Directional bias + room-to-fence + VWAP alignment checks
-    candidate_opt = "WAIT"
-    entry_prem = round(min(live_ce_prem, live_pe_prem), 2)
-    if score >= MIN_CONVICTION_SCORE and above_vwap and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
-        candidate_opt = "CE"
-        entry_prem = round(live_ce_prem, 2)
-    elif score <= -MIN_CONVICTION_SCORE and (not above_vwap) and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
-        candidate_opt = "PE"
-        entry_prem = round(live_pe_prem, 2)
-
-    session_ok, session_msg = _evaluate_session_guardrail(datetime.now(IST_ZONE), dte)
 
     if dist_up_pts <= 0:
         trigger_status = f"CE Ceiling Broken (Above ₹{resistance_level:,.0f})"
@@ -907,46 +1228,18 @@ def fetch_predictive_nifty_engine(
             f"| {dist_down_pts:.0f} pts to floor ₹{support_level:,.0f}"
         )
 
-    skip_reason = ""
-    if not session_ok:
-        skip_reason = session_msg
-    elif candidate_opt == "WAIT":
-        if abs(score) < MIN_CONVICTION_SCORE:
-            skip_reason = f"Conviction score {score:+d} is below ±{MIN_CONVICTION_SCORE} threshold—skip choppy signals."
-        elif score >= MIN_CONVICTION_SCORE and not above_vwap:
-            skip_reason = "Bullish score conflicts with spot trading below VWAP—wait for reclaim above VWAP."
-        elif score <= -MIN_CONVICTION_SCORE and above_vwap:
-            skip_reason = "Bearish score conflicts with spot trading above VWAP—wait for breakdown below VWAP."
-        elif score >= MIN_CONVICTION_SCORE and dist_up_pts < MIN_ROOM_TO_FENCE_PTS:
-            skip_reason = f"Only {dist_up_pts:.0f} pts below resistance ₹{resistance_level:,.0f}—too close to ceiling for a fresh CE buy."
-        elif score <= -MIN_CONVICTION_SCORE and dist_down_pts < MIN_ROOM_TO_FENCE_PTS:
-            skip_reason = f"Only {dist_down_pts:.0f} pts above support ₹{support_level:,.0f}—too close to floor for a fresh PE buy."
-    elif not is_live_oc and not allow_est:
-        skip_reason = "Live Kite/NSE option chain is unavailable—enable 'Allow Est. Prem. Sizing' or connect Kite to size live premiums."
-
-    if skip_reason:
-        simple_verdict = "SKIP TRADE (GUARDRAIL)"
-        strength_label = "Filtered Out to Protect Capital"
-        opt_type = "WAIT"
-    elif candidate_opt == "CE":
-        simple_verdict = "BUY CALL (CE)"
-        strength_label = "Filtered Bullish Setup"
-        opt_type = "CE"
-    else:
-        simple_verdict = "BUY PUT (PE)"
-        strength_label = "Filtered Bearish Setup"
-        opt_type = "PE"
-
-    sl_prem = round(entry_prem * 0.80, 2)  # Tighter 20% premium stop-loss
-    t1_prem = round(entry_prem * 1.30, 2)
-    t2_prem = round(entry_prem * 1.65, 2)
-
     return {
         "Spot": round(spot_ltp, 2),
         "Change": spot_chg,
         "VIX": current_vix,
         "VWAP": round(vwap_val, 2),
         "AboveVWAP": above_vwap,
+        "BelowVWAP": below_vwap,
+        "ADX": round(adx_now, 1),
+        "HTFBias": htf_bias,
+        "MacroSummary": macro["summary"],
+        "OCCEBlocked": oc_ce_blocked,
+        "OCPEBlocked": oc_pe_blocked,
         "PCR": pcr,
         "MaxPain": max_pain,
         "OCSource": oc_source,
@@ -955,10 +1248,9 @@ def fetch_predictive_nifty_engine(
         "RSISlope": rsi_slope,
         "Score": score,
         "Reasons": plain_reasons,
-        "SimpleVerdict": simple_verdict,
-        "StrengthLabel": strength_label,
-        "OptType": opt_type,
-        "Strike": rec_strike,
+        "ATMStrike": rec_strike,
+        "LiveCEPrem": live_ce_prem,
+        "LivePEPrem": live_pe_prem,
         "Resistance": resistance_level,
         "Support": support_level,
         "DistUp": dist_up_pts,
@@ -968,18 +1260,136 @@ def fetch_predictive_nifty_engine(
         "PtsToCE40": pts_to_ce_40,
         "PtsToPE40": pts_to_pe_40,
         "TriggerStatus": trigger_status,
-        "SessionNote": session_msg,
-        "SkipReason": skip_reason,
         "Expiry": expiry_label,
-        "Entry": entry_prem,
-        "SL": sl_prem,
-        "T1": t1_prem,
-        "T2": t2_prem,
+        "DTE": dte,
         "DataFrame": df,
     }
 
 
-intel = fetch_predictive_nifty_engine(
+def resolve_latched_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dict[str, Any]:
+    """Applies hysteresis latching + 1H/ADX/VWAP/OI Writing guardrails so signals never flip-flop."""
+    score = intel["Score"]
+    above_vwap = intel["AboveVWAP"]
+    below_vwap = intel["BelowVWAP"]
+    adx_now = intel["ADX"]
+    htf_bias = intel["HTFBias"]
+    dist_up_pts = intel["DistUp"]
+    dist_down_pts = intel["DistDown"]
+    rec_strike = intel["ATMStrike"]
+    oc_ce_blocked = intel.get("OCCEBlocked", "")
+    oc_pe_blocked = intel.get("OCPEBlocked", "")
+
+    session_ok, session_msg = _evaluate_session_guardrail(datetime.now(IST_ZONE), intel["DTE"])
+    prev_latch = st.session_state.get("sniper_nifty_latch")
+    skip_reason = ""
+    latched_note = ""
+
+    if not session_ok:
+        st.session_state["sniper_nifty_latch"] = None
+        opt_type = "WAIT"
+        skip_reason = session_msg
+    elif adx_now < MIN_TREND_ADX:
+        st.session_state["sniper_nifty_latch"] = None
+        opt_type = "WAIT"
+        skip_reason = f"Sideways Chop (ADX {adx_now:.1f} below {MIN_TREND_ADX:.0f} — wait for trend breakout)."
+    elif (
+        prev_latch
+        and prev_latch.get("opt_type") == "CE"
+        and not oc_ce_blocked
+        and score >= HOLD_EXIT_SCORE
+        and above_vwap
+        and htf_bias != "BEARISH"
+    ):
+        opt_type = "CE"
+        rec_strike = prev_latch.get("strike", rec_strike)
+        latched_note = f" [LATCHED CE @ {rec_strike}]"
+    elif (
+        prev_latch
+        and prev_latch.get("opt_type") == "PE"
+        and not oc_pe_blocked
+        and score <= -HOLD_EXIT_SCORE
+        and below_vwap
+        and htf_bias != "BULLISH"
+    ):
+        opt_type = "PE"
+        rec_strike = prev_latch.get("strike", rec_strike)
+        latched_note = f" [LATCHED PE @ {rec_strike}]"
+    elif (
+        score >= MIN_CONVICTION_SCORE
+        and not oc_ce_blocked
+        and above_vwap
+        and htf_bias == "BULLISH"
+        and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS
+    ):
+        opt_type = "CE"
+        st.session_state["sniper_nifty_latch"] = {"opt_type": "CE", "strike": rec_strike}
+    elif (
+        score <= -MIN_CONVICTION_SCORE
+        and not oc_pe_blocked
+        and below_vwap
+        and htf_bias == "BEARISH"
+        and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS
+    ):
+        opt_type = "PE"
+        st.session_state["sniper_nifty_latch"] = {"opt_type": "PE", "strike": rec_strike}
+    else:
+        st.session_state["sniper_nifty_latch"] = None
+        opt_type = "WAIT"
+        if oc_ce_blocked and score >= 0:
+            skip_reason = oc_ce_blocked
+        elif oc_pe_blocked and score < 0:
+            skip_reason = oc_pe_blocked
+        elif htf_bias == "NEUTRAL":
+            skip_reason = "1H Trend Neutral (EMA20/50 flat — waiting for 1H directional confirmation)."
+        elif score > 0 and htf_bias == "BEARISH":
+            skip_reason = "Timeframe Conflict: Intraday bounce against Bearish 1H trend."
+        elif score < 0 and htf_bias == "BULLISH":
+            skip_reason = "Timeframe Conflict: Intraday dip against Bullish 1H trend."
+        elif abs(score) < MIN_CONVICTION_SCORE:
+            skip_reason = f"Conviction score {score:+d} is below ±{MIN_CONVICTION_SCORE} threshold ({intel['MacroSummary']})."
+        elif score >= MIN_CONVICTION_SCORE and not above_vwap:
+            skip_reason = "Bullish score conflicts with closed candle/spot below VWAP."
+        elif score <= -MIN_CONVICTION_SCORE and not below_vwap:
+            skip_reason = "Bearish score conflicts with closed candle/spot above VWAP."
+        elif dist_up_pts < MIN_ROOM_TO_FENCE_PTS:
+            skip_reason = f"Only {dist_up_pts:.0f} pts below resistance ₹{intel['Resistance']:,.0f}—too close to ceiling."
+        elif dist_down_pts < MIN_ROOM_TO_FENCE_PTS:
+            skip_reason = f"Only {dist_down_pts:.0f} pts above support ₹{intel['Support']:,.0f}—too close to floor."
+
+    if opt_type in ("CE", "PE") and not intel["IsLiveOC"] and not allow_est:
+        opt_type = "WAIT"
+        skip_reason = "Live NSE/Pasted chain offline—paste Kite Chain above or enable 'Allow Est. Prem. Sizing'."
+
+    if opt_type == "CE":
+        simple_verdict = f"BUY CALL (CE){latched_note}"
+        strength_label = "Confirmed 1H + Intraday Bullish Setup"
+        entry_prem = round(intel["LiveCEPrem"], 2)
+    elif opt_type == "PE":
+        simple_verdict = f"BUY PUT (PE){latched_note}"
+        strength_label = "Confirmed 1H + Intraday Bearish Setup"
+        entry_prem = round(intel["LivePEPrem"], 2)
+    else:
+        simple_verdict = "SKIP TRADE (GUARDRAIL)"
+        strength_label = "Filtered Out to Protect Capital"
+        entry_prem = round(min(intel["LiveCEPrem"], intel["LivePEPrem"]), 2)
+
+    resolved = dict(intel)
+    resolved.update({
+        "SimpleVerdict": simple_verdict,
+        "StrengthLabel": strength_label,
+        "OptType": opt_type,
+        "Strike": rec_strike,
+        "SessionNote": session_msg,
+        "SkipReason": skip_reason,
+        "Entry": entry_prem,
+        "SL": round(entry_prem * 0.80, 2),
+        "T1": round(entry_prem * 1.30, 2),
+        "T2": round(entry_prem * 1.65, 2),
+    })
+    return resolved
+
+
+raw_intel = fetch_predictive_nifty_engine(
     expiry_choice,
     selected_expiry_iso,
     dte_days,
@@ -987,15 +1397,15 @@ intel = fetch_predictive_nifty_engine(
     interval_val,
     kite_api_key,
     kite_access_token,
-    allow_estimated_action,
+    st.session_state.get("pasted_kite_chain_text", ""),
 )
 
-if not intel:
+if not raw_intel:
     st.error("⚠️ Could not load Nifty data right now. Click **Refresh Now** to try again.")
 else:
+    intel = resolve_latched_sniper_signal(raw_intel, allow_estimated_action)
     is_skip_now = bool(intel["SkipReason"]) or intel["OptType"] == "WAIT"
 
-    # 5-minute open-page auto-recording fragment into Tracker & Profit Analyser
     def _run_sniper_auto_record() -> None:
         recorded, status_msg = auto_record_sniper_snapshot(
             intel_data=intel,
@@ -1032,16 +1442,16 @@ else:
         )
 
     score_plain = (
-        "Strong Up" if intel["Score"] >= 35
-        else ("Strong Down" if intel["Score"] <= -35 else "Mixed / Below Threshold")
+        "Confirmed Up" if intel["Score"] >= MIN_CONVICTION_SCORE
+        else ("Confirmed Down" if intel["Score"] <= -MIN_CONVICTION_SCORE else "Below ±55 Threshold")
     )
     vwap_plain = "Above VWAP" if intel["AboveVWAP"] else "Below VWAP"
     pcr_plain = "Put Support" if intel["PCR"] >= 1.15 else ("Call Pressure" if intel["PCR"] <= 0.70 else "Balanced")
 
     m1, m2, m3, m4, m5 = st.columns(5)
     m1.metric("Nifty Now", f"₹{intel['Spot']:,.2f}", f"{intel['Change']:+.2f}% · {vwap_plain}")
-    m2.metric("Direction Score", f"{intel['Score']:+d} / 100", score_plain)
-    m3.metric("Speed Gauge (RSI)", f"{intel['RSI']}", f"VWAP ₹{intel['VWAP']:,.0f} ({intel['RSISlope']:+.1f})")
+    m2.metric("Direction Score", f"{intel['Score']:+d} / 100", f"1H:{intel['HTFBias']} · {score_plain}")
+    m3.metric("Trend Strength (ADX / RSI)", f"ADX {intel['ADX']:.1f} · RSI {intel['RSI']}", f"VWAP ₹{intel['VWAP']:,.0f}")
     m4.metric(
         "40-Pt Triggers (CE / PE)",
         f"₹{intel['CE40Trigger']:,.0f} / ₹{intel['PE40Trigger']:,.0f}",
@@ -1049,7 +1459,11 @@ else:
     )
     m5.metric("PCR / Pin Zone", f"{intel['PCR']} / ₹{intel['MaxPain']:,.0f}", f"{pcr_plain} · {intel['OCSource']}")
 
-    st.caption("Signal & Guardrail Checks: " + " • ".join(intel["Reasons"]) + f" • Session: {intel['SessionNote']}")
+    st.caption(
+        "Signal & Guardrail Checks: "
+        + " • ".join(intel["Reasons"])
+        + f" • Macro: {intel['MacroSummary']} • Session: {intel['SessionNote']}"
+    )
 
     st.markdown("---")
 
@@ -1230,14 +1644,12 @@ else:
             language="json",
         )
 
-from utils.auto_end_recorder import end_of_page_auto_record
+from utils.auto_end_recorder import end_of_page_auto_record, publish_page_picks
+
 end_of_page_auto_record("Index_Options_Alpha_Sniper.py")
+_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
+publish_page_picks("0001_Index_Options_Alpha_Sniper", _page_data)
 
 if auto_refresh:
     time.sleep(60)
     st.rerun()
-from utils.auto_end_recorder import publish_page_picks
-
-# Pass your page's DataFrame or list of stock/setup dicts if available, or None
-_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
-publish_page_picks("0001_Index_Options_Alpha_Sniper", _page_data)
