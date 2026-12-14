@@ -430,3 +430,5 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 13:34:55,2026-12-14 13:34,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 13:34:55,2026-12-14 13:34,0001_Index_Options_Alpha_Sniper,OPTIONS,NIFTY_25900_CE,0.0,0.0,,,ACTIVE,,CE,76.36,61.09,99.27,125.99,MARKET_OPEN
 2026-12-14 13:35:00,2026-12-14 13:35,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25900_CE,25886.85,-0.13,0.86,25900.0,BUY CALL (CE) [LATCHED CE @ 25900],25900,CE,76.36,61.09,99.27,125.99,Clear Runway — 67 pts to ceiling | 88 pts to floor
+2026-12-14 13:35:03,2026-12-14 13:35,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:35:14,2026-12-14 13:35,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25900_WAIT,25884.9,-0.14,0.86,25900.0,SKIP TRADE (GUARDRAIL),25900,WAIT,75.36,60.29,97.97,124.34,Clear Runway — 69 pts to ceiling | 87 pts to floor
