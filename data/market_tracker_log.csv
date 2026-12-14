@@ -396,3 +396,6 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 14:04:04,2026-12-14 14:04,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
 2026-12-14 14:05:13,2026-12-14 14:05,0002_Index,Index & Options,NIFTY_25850_WAIT,25872.0,-0.19,0.85,25900.0,SKIP TRADE (Score +18 needs ±38 confirmed strength (Global Neutral)),25850.0,WAIT,27.99,22.39,104.91,120.65,
 2026-12-14 14:08:12,2026-12-14 14:05,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25859.4,-0.24,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850.0,WAIT,73.84,59.07,95.99,121.84,Clear Runway — 94 pts to ceiling | 61 pts to floor
+2026-12-14 14:08:14,2026-12-14 14:08,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 14:08:14,2026-12-14 14:08,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 14:10:43,2026-12-14 14:10,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_PE,25850.4,-0.28,0.86,25900.0,BUY PUT (PE),25850,PE,78.21,62.57,101.67,129.05,Clear Runway — 104 pts to ceiling | 52 pts to floor
