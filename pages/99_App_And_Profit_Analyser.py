@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 import yfinance as yf
 
 from utils.auto_end_recorder import (
@@ -136,7 +137,7 @@ def _promote_all_sources_to_ledger(
     candidates: list[dict[str, Any]] = []
     qty_default = max(int(default_lots), 1) * LOT_SIZE
 
-    # SOURCE 1: data_ledger/pick_click_ledger.csv (from utils/pick_ledger.py)
+    # SOURCE 1: data_ledger/pick_click_ledger.csv
     pick_df = load_pick_click_ledger()
     if pick_df is not None and not pick_df.empty:
         for _, row in pick_df.iterrows():
@@ -179,7 +180,7 @@ def _promote_all_sources_to_ledger(
                 "notes": str(row.get("notes") or f"Auto-captured from {pg}"),
             })
 
-    # SOURCE 2: market_tracker_log.csv (from utils/auto_end_recorder.py)
+    # SOURCE 2: market_tracker_log.csv
     if tracker_df is not None and not tracker_df.empty:
         for _, row in tracker_df.iterrows():
             sym = str(
@@ -556,7 +557,7 @@ today_ist_str = now_ist.strftime("%Y-%m-%d")
 market_open = _is_market_open_ist(now_ist)
 gh_token_present, gh_repo, gh_branch, _ = _gh_config()
 
-h1, h2 = st.columns([2.8, 1.6])
+h1, h2 = st.columns([2.6, 1.8])
 with h1:
     st.title("📒 Permanent Cross-Check Ledger & Target Accuracy")
     st.markdown(
@@ -566,7 +567,7 @@ with h1:
 
 with h2:
     st.markdown("<br>", unsafe_allow_html=True)
-    b1, b2, b3 = st.columns([1.2, 1.0, 1.0])
+    b1, b2, b3, b4 = st.columns([1.2, 0.9, 0.9, 1.0])
     pull_gh_clicked = False
     with b1:
         if st.button("🔄 Auto-Fetch & Sync", type="primary", use_container_width=True):
@@ -581,10 +582,35 @@ with h2:
             value=bool(st.session_state.get("auto_sync_github_ledger", bool(gh_token_present))),
         )
         st.session_state["auto_sync_github_ledger"] = sync_gh_toggle
+    with b4:
+        auto_5m_refresh = st.toggle(
+            "Auto (5m)",
+            value=bool(st.session_state.get("ledger_auto_5m_refresh", True)),
+            help="Automatically checks live prices & T1/T2/SL every 5 minutes during market hours (9:15 AM - 3:30 PM IST).",
+        )
+        st.session_state["ledger_auto_5m_refresh"] = auto_5m_refresh
 
     status_badge = "🟢 Market Open" if market_open else "🟡 Market Closed"
-    gh_badge = f"☁️ GitHub Permanent Save: ON ({gh_repo})" if gh_token_present else "⚠️ GitHub Token Missing (Add GITHUB_TOKEN in Secrets for permanent save)"
-    st.caption(f"{status_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}** • {gh_badge}")
+    gh_badge = f"☁️ GitHub Permanent Save: ON ({gh_repo})" if gh_token_present else "⚠️ GitHub Token Missing"
+    timer_badge = "⏱️ 5m Auto-Check ON" if (auto_5m_refresh and market_open) else "⏸️ Timer Idle"
+    st.caption(f"{status_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}** • {gh_badge} • {timer_badge}")
+
+# Hands-free 5-minute browser auto-refresh while market is open
+if auto_5m_refresh and market_open:
+    components.html(
+        """
+        <script>
+        setTimeout(function() {
+            window.parent.document.querySelectorAll('button').forEach(function(btn) {
+                if (btn.innerText && btn.innerText.includes('Auto-Fetch & Sync')) {
+                    btn.click();
+                }
+            });
+        }, 300000);
+        </script>
+        """,
+        height=0,
+    )
 
 st.markdown("---")
 
