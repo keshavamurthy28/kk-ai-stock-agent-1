@@ -32,6 +32,7 @@ st.set_page_config(
 IST_ZONE = ZoneInfo("Asia/Kolkata")
 LEDGER_JSON_PATH = Path("data/profit_analyser_ledger.json")
 LOT_SIZE = 65
+IGNORE_TOKENS = {"", "NONE", "NAN", "NULL", "WAIT", "SKIP", "NO_TRADE", "NEUTRAL"}
 
 
 def _now_ist() -> datetime:
@@ -40,6 +41,15 @@ def _now_ist() -> datetime:
 
 def _is_market_open_ist(dt_ist: datetime) -> bool:
     return dt_ist.weekday() < 5 and dt_time(9, 15) <= dt_ist.time() <= dt_time(15, 30)
+
+
+def _is_valid_symbol(sym: str) -> bool:
+    s = str(sym or "").strip().upper()
+    if s in IGNORE_TOKENS or len(s) < 2:
+        return False
+    if any(bad in s for bad in ("_WAIT", "_SKIP", "NO SIGNAL", "NO TRADE")):
+        return False
+    return True
 
 
 def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
@@ -54,13 +64,149 @@ def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
     return pd.NaT
 
 
+def _promote_tracker_and_session_setups(
+    trades: list[dict[str, Any]],
+    tracker_df: pd.DataFrame,
+    default_lots: int = 1,
+) -> tuple[list[dict[str, Any]], int]:
+    """Convert any triggered stocks/options in market_tracker_log.csv and session_state into permanent ledger rows."""
+    candidates: list[dict[str, Any]] = []
+    qty_default = max(int(default_lots), 1) * LOT_SIZE
+
+    # 1. Pull from raw tracker log CSV (all pages)
+    if tracker_df is not None and not tracker_df.empty:
+        for _, row in tracker_df.iterrows():
+            sym = str(
+                row.get("symbol")
+                or row.get("ticker")
+                or row.get("stock")
+                or row.get("Symbol")
+                or ""
+            ).strip().upper()
+            if not _is_valid_symbol(sym):
+                continue
+
+            pg = canonical_page_name(
+                str(row.get("source_page") or row.get("page") or row.get("Page") or "Scanner_Page")
+            )
+            ts_raw = str(
+                row.get("recorded_at_ist")
+                or row.get("bucket_ist")
+                or row.get("timestamp")
+                or _now_ist().strftime("%Y-%m-%d %H:%M:%S")
+            ).strip()
+            date_tag = ts_raw[:10].replace("-", "") or _now_ist().strftime("%Y%m%d")
+
+            entry = float(pd.to_numeric(row.get("entry") or row.get("price") or row.get("ltp") or 0.0, errors="coerce") or 0.0)
+            if entry <= 0:
+                continue
+
+            side = str(row.get("side") or row.get("signal") or row.get("action") or "BUY").upper()
+            is_short = "SELL" in side or "SHORT" in side
+
+            sl = float(pd.to_numeric(row.get("sl") or row.get("stop_loss") or 0.0, errors="coerce") or 0.0)
+            t1 = float(pd.to_numeric(row.get("t1") or row.get("target_1") or row.get("target") or 0.0, errors="coerce") or 0.0)
+            t2 = float(pd.to_numeric(row.get("t2") or row.get("target_2") or 0.0, errors="coerce") or 0.0)
+
+            # Default intraday stock/option bands if page only logged entry price
+            if sl <= 0:
+                sl = round(entry * (1.02 if is_short else 0.98), 2)
+            if t1 <= 0:
+                t1 = round(entry * (0.97 if is_short else 1.03), 2)
+            if t2 <= 0:
+                t2 = round(entry * (0.94 if is_short else 1.06), 2)
+
+            # One unique trade_id per Page + Symbol + Date so intraday refreshes update rather than duplicate
+            tid = str(row.get("trade_id") or f"TRK_{date_tag}_{pg}_{sym}")
+
+            candidates.append({
+                "trade_id": tid,
+                "recorded_at_ist": ts_raw,
+                "bucket_ist": ts_raw[:16],
+                "source_page": pg,
+                "symbol": sym,
+                "side": "SELL" if is_short else "BUY",
+                "qty": int(pd.to_numeric(row.get("qty"), errors="coerce") or qty_default),
+                "entry": entry,
+                "sl": sl,
+                "t1": t1,
+                "t2": t2,
+                "last_observed_px": entry,
+                "max_seen_px": entry,
+                "min_seen_px": entry,
+                "t1_hit": False,
+                "t2_hit": False,
+                "sl_hit": False,
+                "target_status": "PENDING_TARGET",
+                "status": "AUTO_TRACKED",
+                "exit_price": None,
+                "notes": str(row.get("notes") or row.get("reason") or f"Auto-captured from {pg}"),
+            })
+
+    # 2. Pull from live_scanner_picks in Streamlit session_state
+    live_picks = st.session_state.get("live_scanner_picks", {})
+    if isinstance(live_picks, dict):
+        for page_key, items in live_picks.items():
+            if not isinstance(items, list):
+                continue
+            pg = canonical_page_name(str(page_key))
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                sym = str(item.get("symbol") or item.get("ticker") or "").strip().upper()
+                if not _is_valid_symbol(sym):
+                    continue
+                entry = float(item.get("entry") or item.get("ltp") or item.get("price") or 0.0)
+                if entry <= 0:
+                    continue
+                ts_raw = str(item.get("recorded_at_ist") or _now_ist().strftime("%Y-%m-%d %H:%M:%S"))
+                date_tag = ts_raw[:10].replace("-", "")
+                side = str(item.get("side") or "BUY").upper()
+                is_short = "SELL" in side or "SHORT" in side
+                sl = float(item.get("sl") or round(entry * (1.02 if is_short else 0.98), 2))
+                t1 = float(item.get("t1") or round(entry * (0.97 if is_short else 1.03), 2))
+                t2 = float(item.get("t2") or round(entry * (0.94 if is_short else 1.06), 2))
+
+                candidates.append({
+                    "trade_id": str(item.get("trade_id") or f"LIVE_{date_tag}_{pg}_{sym}"),
+                    "recorded_at_ist": ts_raw,
+                    "bucket_ist": ts_raw[:16],
+                    "source_page": pg,
+                    "symbol": sym,
+                    "side": "SELL" if is_short else "BUY",
+                    "qty": int(item.get("qty") or qty_default),
+                    "entry": entry,
+                    "sl": sl,
+                    "t1": t1,
+                    "t2": t2,
+                    "last_observed_px": entry,
+                    "max_seen_px": entry,
+                    "min_seen_px": entry,
+                    "t1_hit": False,
+                    "t2_hit": False,
+                    "sl_hit": False,
+                    "target_status": "PENDING_TARGET",
+                    "status": "AUTO_TRACKED",
+                    "exit_price": None,
+                    "notes": str(item.get("notes") or f"Live setup from {pg}"),
+                })
+
+    if not candidates:
+        return trades, 0
+
+    before_len = len(trades)
+    merged = _merge_trades_by_id(trades, candidates)
+    added_count = max(len(merged) - before_len, 0)
+    return merged, added_count
+
+
 def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
     status = str(trade.get("status", "OPEN")).upper()
     qty = max(int(float(trade.get("qty", LOT_SIZE) or LOT_SIZE)), 1)
     entry = float(trade.get("entry", 0.0) or 0.0)
-    sl = float(trade.get("sl", entry * 0.80) or entry * 0.80)
-    t1 = float(trade.get("t1", entry * 1.30) or entry * 1.30)
-    t2 = float(trade.get("t2", entry * 1.65) or entry * 1.65)
+    sl = float(trade.get("sl", entry * 0.98) or entry * 0.98)
+    t1 = float(trade.get("t1", entry * 1.03) or entry * 1.03)
+    t2 = float(trade.get("t2", entry * 1.06) or entry * 1.06)
     side = str(trade.get("side", "BUY")).upper()
     is_short = "SELL" in side or "SHORT" in side
     exit_px = trade.get("exit_price")
@@ -200,6 +346,7 @@ def _rollup_table(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
         t1_cnt = int(grp["T1_Hit"].sum())
         t2_cnt = int(grp["T2_Hit"].sum())
         sl_cnt = int(grp["SL_Hit"].sum())
+        pending_cnt = max(n - (t1_cnt + sl_cnt), 0)
         closed_grp = grp[grp["Is_Closed"]]
         realized = round(float(closed_grp["Realized PnL (₹)"].sum()), 2) if not closed_grp.empty else 0.0
         proj_t1 = round(float(grp["Proj T1 PnL (₹)"].sum()), 2)
@@ -208,10 +355,11 @@ def _rollup_table(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
         losses_cnt = int(closed_grp["Is_Loss"].sum()) if not closed_grp.empty else 0
         out_rows.append({
             group_col: str(key),
-            "Projected": n,
-            "T1 Hits": f"{t1_cnt} ({round((t1_cnt / n) * 100, 1) if n else 0.0}%)",
-            "T2 Hits": f"{t2_cnt} ({round((t2_cnt / n) * 100, 1) if n else 0.0}%)",
-            "SL Hits": f"{sl_cnt} ({round((sl_cnt / n) * 100, 1) if n else 0.0}%)",
+            "Triggered": n,
+            "T1 Accuracy": f"{t1_cnt}/{n} ({round((t1_cnt / n) * 100, 1) if n else 0.0}%)",
+            "T2 Accuracy": f"{t2_cnt}/{n} ({round((t2_cnt / n) * 100, 1) if n else 0.0}%)",
+            "SL Hit": f"{sl_cnt}/{n} ({round((sl_cnt / n) * 100, 1) if n else 0.0}%)",
+            "Pending": pending_cnt,
             "W / L": f"{wins_cnt}W / {losses_cnt}L",
             "Realized PnL (₹)": realized,
             "Proj T1 (₹)": proj_t1,
@@ -324,14 +472,14 @@ def _import_uploaded_file(uploaded_file: Any) -> list[dict[str, Any]]:
 now_ist = _now_ist()
 today_ist_str = now_ist.strftime("%Y-%m-%d")
 market_open = _is_market_open_ist(now_ist)
-gh_token_present, _, _, _ = _gh_config()
+gh_token_present, gh_repo, gh_branch, _ = _gh_config()
 
 h1, h2 = st.columns([2.8, 1.6])
 with h1:
     st.title("📒 Permanent Cross-Check Ledger & Target Accuracy")
     st.markdown(
-        "Live accuracy & PnL tracker across **all pages**—with **one-click Daily Excel (.xlsx) export** before market close "
-        "and **Excel/CSV/JSON upload restore** so you never lose a single day's history."
+        "Automatically captures **every stock/option setup triggered across all pages**, tracks whether **T1 / T2 / SL** was reached, "
+        "and calculates **page-by-page accuracy forever** via GitHub Sync + Daily Excel backup."
     )
 
 with h2:
@@ -353,7 +501,8 @@ with h2:
         st.session_state["auto_sync_github_ledger"] = sync_gh_toggle
 
     status_badge = "🟢 Market Open" if market_open else "🟡 Market Closed"
-    st.caption(f"{status_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
+    gh_badge = f"☁️ GitHub Permanent Save: ON ({gh_repo})" if gh_token_present else "⚠️ GitHub Token Missing (Add GITHUB_TOKEN in Secrets for permanent save)"
+    st.caption(f"{status_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}** • {gh_badge}")
 
 st.markdown("---")
 
@@ -376,13 +525,26 @@ with c4:
     auto_close_targets = st.checkbox("Auto-Close Status on T1/T2/SL Hit", value=bool(st.session_state.get("auto_close_on_target_or_sl", True)))
     st.session_state["auto_close_on_target_or_sl"] = auto_close_targets
 
-trades = _load_ledger_trades(pull_remote=pull_gh_clicked)
-if pull_gh_clicked:
+# Load existing permanent ledger (auto-pull from GitHub on fresh session if token is configured)
+first_load_pull = bool(gh_token_present) and not st.session_state.get("_ledger_initial_gh_pulled", False)
+trades = _load_ledger_trades(pull_remote=(pull_gh_clicked or first_load_pull))
+if pull_gh_clicked or first_load_pull:
     gh_list = _fetch_ledger_from_github()
     if isinstance(gh_list, list) and gh_list:
         trades = _merge_trades_by_id(trades, gh_list)
+    st.session_state["_ledger_initial_gh_pulled"] = True
 
 tracker_df = _load_tracker_df()
+
+# BRIDGE: Promote all triggered stocks/options from tracker_df & live_scanner_picks into permanent ledger
+promoted_count = 0
+if auto_promote:
+    trades, promoted_count = _promote_tracker_and_session_setups(
+        trades=trades,
+        tracker_df=tracker_df,
+        default_lots=default_lots,
+    )
+
 fetched_px_map = fetch_latest_prices_for_trades(trades, tracker_df) if (auto_fetch_px and trades) else {}
 
 trades, eval_changed = evaluate_target_progress(
@@ -391,8 +553,8 @@ trades, eval_changed = evaluate_target_progress(
     auto_close_on_target_or_sl=auto_close_targets,
     fetched_prices=fetched_px_map,
 )
-if eval_changed or pull_gh_clicked:
-    _save_ledger_trades(trades, "Auto-fetch prices & evaluate T1/T2/SL targets")
+if eval_changed or pull_gh_clicked or promoted_count > 0:
+    _save_ledger_trades(trades, f"Sync {promoted_count} new setups & evaluate T1/T2/SL targets")
 
 ledger_df = _build_ledger_df(trades)
 
@@ -437,7 +599,7 @@ proj_t1_total = round(float(ledger_df["Proj T1 PnL (₹)"].sum()), 2) if not led
 proj_t2_total = round(float(ledger_df["Proj T2 PnL (₹)"].sum()), 2) if not ledger_df.empty else 0.0
 
 m1, m2, m3, m4, m5, m6 = st.columns(6)
-m1.metric("Projected Setups", f"{total_projected}", f"Pending: {pending_cnt}")
+m1.metric("Triggered Setups", f"{total_projected}", f"Pending: {pending_cnt}")
 m2.metric("Target 1 (T1) Hits", f"{t1_hits} ({t1_rate:.1f}%)", f"Proj T1: ₹{proj_t1_total:+,.0f}")
 m3.metric("Target 2 (T2) Hits", f"{t2_hits} ({t2_rate:.1f}%)", f"Proj T2: ₹{proj_t2_total:+,.0f}")
 m4.metric("Stop-Loss (SL) Hits", f"{sl_hits} ({sl_rate:.1f}%)", "Risk Breached")
@@ -449,9 +611,9 @@ st.markdown("---")
 # ---------------------------------------------------------
 # 3. BY-PAGE ACCURACY & PROFIT SCORECARD
 # ---------------------------------------------------------
-st.markdown("### 🧭 Page-by-Page Projected Setups, Target 1 / Target 2 / SL Hits & PnL")
+st.markdown("### 🧭 Page-by-Page Accuracy Scorecard (Triggered Stocks vs Target Reached)")
 if ledger_df.empty:
-    st.info("No projected setups in the ledger yet. Visit scanner pages, upload a past Excel file, or log a setup below.")
+    st.info("No triggered setups in the ledger yet. Open any scanner page to auto-capture its signals, or upload a past Excel file.")
 else:
     st.dataframe(_rollup_table(ledger_df, "Page"), use_container_width=True, hide_index=True)
 
