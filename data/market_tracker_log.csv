@@ -486,4 +486,6 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 15:09:01,2026-12-14 15:09,Home_Terminal,PAGE_AUDIT,Home_Terminal_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
 2026-12-14 15:09:09,2026-12-14 15:05,0002_Index,Index & Options,NIFTY_25850_PE,25854.8,-0.26,0.85,25900.0,CONFIRMED BUY PUT (PE),25850,PE,28.59,22.87,105.51,121.34,
 2026-12-14 15:09:10,2026-12-14 15:09,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
-2026-12-14 15:10:04,2026-12-14 15:10,0002_Index,Index & Options,NIFTY_25850_WAIT,25856.65,-0.25,0.85,25900.0,SKIP TRADE (Score -14 needs ±38 confirmed strength (Global Neutral)),25850,WAIT,195.08,156.06,272.0,312.8,Standard BS Reference (Paste Kite Chain above for live OI)
+2026-12-14 15:10:04,2026-12-14 15:10,0002_Index,Index & Options,NIFTY_25850_WAIT,25856.65,-0.25,0.85,25900.0,SKIP TRADE (Score -14 needs ±38 confirmed strength (Global Neutral)),25850,WAIT,195.08,156.06,272.0,312.8,
+2026-12-14 15:10:05,2026-12-14 15:10,0002_Index,PAGE_AUDIT,0002_Index_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,
+2026-12-14 15:10:22,2026-12-14 15:10,0002_Index,Index & Options,NIFTY_25850_PE,25853.4,-0.26,0.85,25900.0,CONFIRMED BUY PUT (PE),25850,PE,196.59,157.27,273.51,314.54,Standard BS Reference (Paste Kite Chain above for live OI)
