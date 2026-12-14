@@ -11,12 +11,12 @@ import yfinance as yf
 st.set_page_config(page_title="Advanced SMC & FVG Terminal", layout="wide")
 st.title("📊 Advanced Smart Money Concepts (SMC) & Institutional FVG Terminal")
 
-with st.expander("📘 Beginner Guide: Key-Factor Stock Search, SMC Zones & TradingView Controls", expanded=False):
+with st.expander("📘 Beginner Guide: Key-Factor Stock Search, Option Search & TradingView Controls", expanded=False):
     st.markdown(
-        "- **Key-Factor Stock, Index & Option Search:** Filter NSE stocks or indices (**NIFTY 50**, **NIFTY BANK**) by **Sector**, **Price Band**, or **Name/Symbol**, or enter option queries like `NIFTY 26000CE` / `BANKNIFTY 64500PE` to plot the underlying structure and strike distance.\n"
-        "- **Connected TradingView Toolbars:** Switch candle intervals (`1m` to `12M`) directly from the top chart bar and zoom date ranges (`1D` to `All`) from the bottom chart bar.\n"
-        "- **Institutional SMC & VWAP Bands:** Combines **4H Fair Value Gaps (FVG)**, **Bullish & Bearish Order Blocks**, **BOS / CHoCH**, **Liquidity Sweeps (RVOL >= 1.5x)**, and **VWAP Standard Deviation Bands**.\n"
-        "- **Risk & Profit Reminder:** Always verify live prices on your broker before trading and respect stop-loss levels—no setup guarantees profit. Not financial advice."
+        "- **Stock, Index & Option Search:** Search NSE stocks or indices (**NIFTY 50**, **NIFTY BANK**), or type option queries like `nifty 15dec 26000 ce`, `nifty 26000ce`, or `reliance 1350 pe`.\n"
+        "- **How Option Graphing Works:** If Yahoo Finance exposes option contracts/candles for the symbol, you can select an expiry & contract; for NSE F&O contracts (`nifty 15dec 26000 ce`), `yfinance` has no direct NSE option candle feed, so the terminal plots the underlying (`^NSEI`) with the `26000` strike line and ITM/OTM distance.\n"
+        "- **Connected TradingView Toolbars:** Switch candle intervals (`1m` to `12M`) from the top bar and zoom ranges (`1D` to `All`) from the bottom bar.\n"
+        "- **Risk & Profit Reminder:** Always verify live prices and option premiums on your broker/exchange before trading. Not financial advice."
     )
 
 # Expanded NSE & Index Catalog with Sector & Approx Price Tier for Key-Factor Filtering
@@ -158,25 +158,40 @@ def _resolve_ticker(sym_str: str) -> str:
         return "^NSEI"
     if s in {"BANKNIFTY", "NIFTYBANK", "NIFTY BANK", "^NSEBANK"}:
         return "^NSEBANK"
+    if s in {"FINNIFTY", "FIN NIFTY", "^CNXFIN"}:
+        return "^CNXFIN"
+    if s in {"INDIA VIX", "INDIAVIX", "VIX", "^INDIAVIX"}:
+        return "^INDIAVIX"
     if s.startswith("^") or s.endswith(".NS") or s.endswith(".BO"):
         return s
     return f"{s}.NS"
 
 
-def _parse_indian_option_query(raw_symbol: str):
-    """Parse inputs like 'NIFTY 26000CE', 'BANKNIFTY 64500 PE', or 'RELIANCE 1350 CE'."""
+def _parse_option_query(raw_symbol: str):
+    """Parse option strings with or without expiry, e.g. 'nifty 15dec 26000 ce', 'nifty 26000ce', 'reliance 1350 pe'."""
     cleaned = " ".join(raw_symbol.strip().upper().split())
-    match = re.match(r"^([A-Z0-9\s&.-]+?)\s*(\d+(?:\.\d+)?)\s*(CE|PE)$", cleaned)
+    match = re.match(
+        r"^([A-Z0-9^&.-]+(?:\s+(?!\d+(?:\.\d+)?\s*(?:CE|PE|CALL|PUT)$)[A-Z0-9&.-]+)*)?\s*"
+        r"(?:(\d{1,2}[A-Z]{3}(?:\d{2,4})?)\s+)?(\d+(?:\.\d+)?)\s*(CE|PE|CALL|PUT)$",
+        cleaned,
+    )
     if not match:
         return None
-    under_raw, strike_str, opt_type = match.groups()
-    under_key = under_raw.strip()
+    under_raw, expiry_tok, strike_str, side_raw = match.groups()
+    under_key = (under_raw or "NIFTY").strip()
+    if under_key in {"NIFTY 50", "NIFTY50"}:
+        under_key = "NIFTY"
+    elif under_key in {"BANK NIFTY", "NIFTY BANK"}:
+        under_key = "BANKNIFTY"
+
+    opt_type = "CE" if side_raw in {"CE", "CALL"} else "PE"
     under_ticker = _resolve_ticker(under_key)
     under_label = under_key.replace(".NS", "")
     return {
         "raw_query": cleaned,
         "underlying_label": under_label,
         "underlying_ticker": under_ticker,
+        "expiry": expiry_tok or "",
         "strike": float(strike_str),
         "option_type": opt_type,
     }
@@ -208,6 +223,22 @@ def _compute_strike_metrics(spot: float, strike: float, opt_type: str, step: flo
     }
 
 
+@st.cache_data(ttl=120)
+def fetch_option_contracts(sym: str):
+    """Return available (expirations, calls_df, puts_df) if Yahoo Finance exposes options for sym."""
+    try:
+        t_obj = yf.Ticker(sym)
+        exps = list(getattr(t_obj, "options", []) or [])
+        if not exps:
+            return [], pd.DataFrame(), pd.DataFrame()
+        chain = t_obj.option_chain(exps[0])
+        calls = chain.calls if chain and chain.calls is not None else pd.DataFrame()
+        puts = chain.puts if chain and chain.puts is not None else pd.DataFrame()
+        return exps, calls, puts
+    except Exception:
+        return [], pd.DataFrame(), pd.DataFrame()
+
+
 # --- TOP FILTER & SYMBOL SELECTION BAR ---
 kf1, kf2, kf3, kf4 = st.columns([1.4, 1.3, 1.5, 2.0])
 selected_sector = kf1.selectbox("🏷️ Filter by Sector", SECTOR_OPTIONS, index=0)
@@ -216,12 +247,12 @@ typed_query = (
     kf3.text_input(
         "🔍 NSE Symbol, Index, Option or Name",
         value="LICHSGFIN",
-        placeholder="Type data, nifty, nifty 26000ce, hal...",
+        placeholder="Type nifty 15dec 26000 ce, data, hal...",
     )
     .strip()
     .upper()
 )
-parsed_option = _parse_indian_option_query(typed_query)
+parsed_option = _parse_option_query(typed_query)
 q_clean = (
     parsed_option["underlying_label"] if parsed_option else typed_query.replace(".NS", "")
 )
@@ -254,9 +285,10 @@ with kf4:
     if parsed_option:
         raw_sym = parsed_option["underlying_label"]
         ticker = parsed_option["underlying_ticker"]
+        exp_note = f" [{parsed_option['expiry']}]" if parsed_option["expiry"] else ""
         st.text_input(
-            "📋 Option Contract Resolved to Underlying",
-            value=f"{parsed_option['raw_query']} → {ticker}",
+            "📋 Option Search Resolved to Underlying",
+            value=f"{raw_sym}{exp_note} {parsed_option['strike']:,.0f} {parsed_option['option_type']} → {ticker}",
             disabled=True,
         )
     elif filtered_stocks:
@@ -277,6 +309,40 @@ with kf4:
         ticker = _resolve_ticker(raw_sym)
 
 tf_choice = st.session_state.adv_smc_tf
+
+# Optional Option-Chain Explorer for tickers that expose Yahoo Finance option chains
+yf_expirations, yf_calls, yf_puts = fetch_option_contracts(ticker)
+selected_option_contract = None
+if yf_expirations or parsed_option:
+    with st.expander(
+        f"🔎 Option Contract Search & Strike Analyzer ({raw_sym})",
+        expanded=bool(parsed_option),
+    ):
+        oc1, oc2, oc3 = st.columns([1.2, 1.2, 1.6])
+        if yf_expirations:
+            chosen_exp = oc1.selectbox("Yahoo Option Expiry", yf_expirations, index=0)
+            chosen_side = oc2.selectbox(
+                "Option Type",
+                ["CE (Call)", "PE (Put)"],
+                index=0 if (not parsed_option or parsed_option["option_type"] == "CE") else 1,
+            )
+            _, c_df, p_df = fetch_option_contracts(ticker)
+            side_df = c_df if chosen_side.startswith("CE") else p_df
+            if not side_df.empty and "contractSymbol" in side_df.columns:
+                contract_labels = [
+                    f"{r['contractSymbol']} (Strike {r.get('strike', '')}, LTP {r.get('lastPrice', '')})"
+                    for _, r in side_df.iterrows()
+                ]
+                picked_contract = oc3.selectbox("Matching Option Contracts", contract_labels, index=0)
+                selected_option_contract = picked_contract.split(" ")[0].strip()
+        else:
+            oc1.text_input("Expiry", value=parsed_option["expiry"] if parsed_option else "Weekly/Monthly", disabled=True)
+            oc2.text_input("Side", value=parsed_option["option_type"] if parsed_option else "CE", disabled=True)
+            oc3.text_input(
+                "Strike / Contract",
+                value=f"{parsed_option['strike']:,.0f}" if parsed_option else "26000",
+                disabled=True,
+            )
 
 
 @st.cache_data(ttl=15)
@@ -343,7 +409,12 @@ def fetch_clean_smc(sym, tf):
     return df, df4
 
 
-df, df_4h = fetch_clean_smc(ticker, tf_choice)
+chart_target = selected_option_contract or ticker
+df, df_4h = fetch_clean_smc(chart_target, tf_choice)
+
+if df.empty and chart_target != ticker:
+    df, df_4h = fetch_clean_smc(ticker, tf_choice)
+    chart_target = ticker
 
 if df.empty:
     st.error(
@@ -359,12 +430,14 @@ else:
         strike_metrics = _compute_strike_metrics(
             ltp, parsed_option["strike"], parsed_option["option_type"], step=step_default
         )
+        exp_text = f" ({parsed_option['expiry']})" if parsed_option["expiry"] else ""
         st.info(
-            f"**Option Query `{parsed_option['raw_query']}`:** `yfinance` does not stream NSE option candles directly, "
-            f"so this chart tracks **`{ticker}`** at **`{ltp:,.2f}`** — Strike **`{strike_metrics['strike']:,.0f} {strike_metrics['opt_type']}`** "
-            f"is **`{strike_metrics['zone']}`** (`{strike_metrics['diff_pts']:+.2f}` pts / `{strike_metrics['diff_pct']:+.2f}%`, "
+            f"**Option Query `{parsed_option['raw_query']}`{exp_text}:** `yfinance` does not provide NSE option-chain "
+            f"OHLC candles directly, so the chart plots the underlying **`{ticker}`** at **`{ltp:,.2f}`** — "
+            f"Strike **`{strike_metrics['strike']:,.0f} {strike_metrics['opt_type']}`** is **`{strike_metrics['zone']}`** "
+            f"(`{strike_metrics['diff_pts']:+.2f}` pts / `{strike_metrics['diff_pct']:+.2f}%`, "
             f"ATM ≈ `{strike_metrics['atm_strike']:,.0f}`, intrinsic ≈ `₹{strike_metrics['intrinsic']:,.2f}`). "
-            "Check live option premium & OI on [NSE India Option Chain](https://www.nseindia.in/option-chain) or "
+            "Check live option chain & OI on [NSE India Option Chain](https://www.nseindia.in/option-chain) or "
             "[Sensibull Option Chain](https://web.sensibull.com/option-chain?tradingsymbol=NIFTY)."
         )
 
@@ -598,7 +671,7 @@ else:
             high=df["High"],
             low=df["Low"],
             close=df["Close"],
-            name=ticker,
+            name=chart_target,
             increasing_line_color="#00E676",
             decreasing_line_color="#FF5252",
         ),
@@ -1046,7 +1119,7 @@ else:
 
     fig.update_layout(
         title=dict(
-            text=f"{raw_sym} ({tf_choice}) | LTP: ₹{ltp:,.2f} | R:R 1:{rr_ratio} | Ind: {active_ind_text}",
+            text=f"{chart_target} ({tf_choice}) | LTP: ₹{ltp:,.2f} | R:R 1:{rr_ratio} | Ind: {active_ind_text}",
             x=0.01,
             y=0.985,
             font=dict(size=13, color="#E0E3EB"),
