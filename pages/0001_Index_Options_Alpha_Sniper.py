@@ -399,7 +399,6 @@ def _analyze_institutional_structure(df: pd.DataFrame, spot_ltp: float) -> dict[
     fib_50 = swing_high - 0.50 * fib_range
     fib_618 = swing_high - 0.618 * fib_range
 
-    # Bearish / Bullish Fair Value Gap detection in last 6 bars
     fvg_bias = "NONE"
     for idx in range(len(recent) - 4, len(recent) - 1):
         if idx >= 1:
@@ -412,7 +411,6 @@ def _analyze_institutional_structure(df: pd.DataFrame, spot_ltp: float) -> dict[
             elif c2_low > c0_high and spot_ltp >= c0_high:
                 fvg_bias = "BULLISH_FVG"
 
-    # Break of Structure (BOS) across recent swing or 50 EMA
     ema50_now = float(df["EMA50"].iloc[-1])
     bos_status = "RANGE"
     if spot_ltp < swing_low or (spot_ltp < fib_618 and spot_ltp < ema50_now):
@@ -436,7 +434,6 @@ def _evaluate_session_guardrail(
     abs_score: int = 0,
     bos_status: str = "RANGE",
 ) -> tuple[bool, str]:
-    """Blocks opening 5-min noise and late expiry decay; allows midday breakouts when ADX >= 20 or BOS is active."""
     t = dt_ist.time()
     if dt_ist.weekday() >= 5 or t < dt_time(9, 15) or t > dt_time(15, 30):
         return False, "Outside NSE market hours (09:15–15:30 IST)."
@@ -594,7 +591,7 @@ with head_col1:
     st.title("⚡ Nifty Options Alpha Sniper (Expert AI + SMC + OI Engine)")
     st.markdown(
         "Multi-factor **SMC BOS/FVG + Intraday VWAP/EMA + Global Macro + OI Guardrail** engine for **Nifty CE/PE buying** — "
-        "catches **intraday breakdowns & breakouts**, supports **100% free NSE/Kite copy-paste**, and latches active trends."
+        "catches **intraday breakdowns & breakouts**, supports **100% free NSE/Kite copy-paste**, and auto-releases on bounces."
     )
 
 with head_col2:
@@ -970,6 +967,14 @@ def resolve_latched_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dic
     oc_pe_blocked = intel.get("OCPEBlocked", "")
     bos_status = intel["SMC"]["BOS"]
 
+    ema9_now = float(intel["DataFrame"]["EMA9"].iloc[-1])
+    ema20_now = float(intel["DataFrame"]["EMA20"].iloc[-1])
+    spot_now = float(intel["Spot"])
+    rsi_slope = float(intel["RSISlope"])
+
+    ce_momentum_alive = spot_now > ema9_now and spot_now >= ema20_now and rsi_slope >= -1.0
+    pe_momentum_alive = spot_now < ema9_now and spot_now <= ema20_now and rsi_slope <= 1.0
+
     session_ok, session_msg = _evaluate_session_guardrail(
         datetime.now(IST_ZONE), intel["DTE"], adx_now=adx_now, abs_score=abs(score), bos_status=bos_status
     )
@@ -988,18 +993,18 @@ def resolve_latched_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dic
         st.session_state["sniper_nifty_latch"] = None
         opt_type = "WAIT"
         skip_reason = f"Sideways Chop (ADX {adx_now:.1f} below {MIN_TREND_ADX:.0f} — wait for BOS)."
-    elif prev_latch and prev_latch.get("opt_type") == "CE" and not oc_ce_blocked and score >= HOLD_EXIT_SCORE and above_vwap and not bearish_breakdown:
+    elif prev_latch and prev_latch.get("opt_type") == "CE" and not oc_ce_blocked and score >= HOLD_EXIT_SCORE and above_vwap and ce_momentum_alive and not bearish_breakdown:
         opt_type = "CE"
         rec_strike = prev_latch.get("strike", rec_strike)
         latched_note = f" [LATCHED CE @ {rec_strike}]"
-    elif prev_latch and prev_latch.get("opt_type") == "PE" and not oc_pe_blocked and score <= -HOLD_EXIT_SCORE and below_vwap and not bullish_breakout:
+    elif prev_latch and prev_latch.get("opt_type") == "PE" and not oc_pe_blocked and score <= -HOLD_EXIT_SCORE and below_vwap and pe_momentum_alive and not bullish_breakout:
         opt_type = "PE"
         rec_strike = prev_latch.get("strike", rec_strike)
         latched_note = f" [LATCHED PE @ {rec_strike}]"
-    elif score >= MIN_CONVICTION_SCORE and not oc_ce_blocked and above_vwap and htf_allows_ce and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
+    elif score >= MIN_CONVICTION_SCORE and not oc_ce_blocked and above_vwap and ce_momentum_alive and htf_allows_ce and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "CE"
         st.session_state["sniper_nifty_latch"] = {"opt_type": "CE", "strike": rec_strike}
-    elif score <= -MIN_CONVICTION_SCORE and not oc_pe_blocked and below_vwap and htf_allows_pe and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
+    elif score <= -MIN_CONVICTION_SCORE and not oc_pe_blocked and below_vwap and pe_momentum_alive and htf_allows_pe and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "PE"
         st.session_state["sniper_nifty_latch"] = {"opt_type": "PE", "strike": rec_strike}
     else:
@@ -1009,6 +1014,14 @@ def resolve_latched_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dic
             skip_reason = oc_ce_blocked
         elif oc_pe_blocked and score < 0:
             skip_reason = oc_pe_blocked
+        elif score <= -MIN_CONVICTION_SCORE and not pe_momentum_alive:
+            skip_reason = f"Pullback/Bounce Active (Spot ₹{spot_now:,.0f} above 9/20 EMA or RSI rising {rsi_slope:+.1f}) — PE paused."
+        elif score >= MIN_CONVICTION_SCORE and not ce_momentum_alive:
+            skip_reason = f"Dip/Pullback Active (Spot ₹{spot_now:,.0f} below 9/20 EMA or RSI falling {rsi_slope:+.1f}) — CE paused."
+        elif score <= -MIN_CONVICTION_SCORE and not htf_allows_pe:
+            skip_reason = f"1H Trend is {htf_bias} without Bearish BOS — waiting for breakdown."
+        elif score >= MIN_CONVICTION_SCORE and not htf_allows_ce:
+            skip_reason = f"1H Trend is {htf_bias} without Bullish BOS — waiting for breakout."
         elif abs(score) < MIN_CONVICTION_SCORE:
             skip_reason = f"Conviction score {score:+d} is below ±{MIN_CONVICTION_SCORE} threshold ({intel['MacroSummary']})."
         elif score >= MIN_CONVICTION_SCORE and not above_vwap:
