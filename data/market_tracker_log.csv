@@ -213,3 +213,5 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 11:28:21,2026-12-14 11:28,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 11:29:21,2026-12-14 11:29,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 11:30:49,2026-12-14 11:30,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25900_WAIT,25884.95,-0.03,0.86,25950.0,SKIP TRADE (GUARDRAIL),25900,WAIT,216.34,173.07,281.24,356.96,"Near Downside Floor (32 pts above ₹25,853)"
+2026-12-14 11:30:50,2026-12-14 11:30,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 11:31:51,2026-12-14 11:30,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25873.7,-0.07,0.86,25950.0,SKIP TRADE (GUARDRAIL),25850,WAIT,198.45,158.76,257.99,327.44,"Near Downside Floor (21 pts above ₹25,853)"
