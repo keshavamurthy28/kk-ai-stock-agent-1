@@ -12,14 +12,16 @@ st.title("📊 Advanced Smart Money Concepts (SMC) & Institutional FVG Terminal"
 
 with st.expander("📘 Beginner Guide: Key-Factor Stock Search, SMC Zones & TradingView Controls", expanded=False):
     st.markdown(
-        "- **Key-Factor Stock Search:** Filter NSE stocks by **Sector**, **Price Band**, or **Name/Symbol** (e.g., typing `data` or selecting `Defence & Aerospace` brings up `DATAPATTNS — Data Patterns (India) Ltd`).\n"
+        "- **Key-Factor Stock & Index Search:** Filter NSE stocks or indices (**NIFTY 50**, **NIFTY BANK**) by **Sector**, **Price Band**, or **Name/Symbol** (e.g., typing `data`, `nifty`, or selecting `Defence & Aerospace` brings up matching instruments).\n"
         "- **Connected TradingView Toolbars:** Switch candle intervals (`1m` to `12M`) directly from the top chart bar and zoom date ranges (`1D` to `All`) from the bottom chart bar.\n"
         "- **Institutional SMC & VWAP Bands:** Combines **4H Fair Value Gaps (FVG)**, **Bullish & Bearish Order Blocks**, **BOS / CHoCH**, **Liquidity Sweeps (RVOL >= 1.5x)**, and **VWAP Standard Deviation Bands**.\n"
         "- **Risk & Profit Reminder:** Always verify live prices on your broker before trading and respect stop-loss levels—no setup guarantees profit. Not financial advice."
     )
 
-# Expanded NSE Catalog with Sector & Approx Price Tier for Key-Factor Filtering
+# Expanded NSE & Index Catalog with Sector & Approx Price Tier for Key-Factor Filtering
 NSE_STOCK_CATALOG = [
+    ("^NSEI", "NIFTY 50 Index", "Indices", 25900.0),
+    ("^NSEBANK", "NIFTY BANK Index", "Indices", 64500.0),
     ("DATAPATTNS", "Data Patterns (India) Ltd", "Defence & Aerospace", 2500.0),
     ("HAL", "Hindustan Aeronautics Ltd", "Defence & Aerospace", 4200.0),
     ("BEL", "Bharat Electronics Ltd", "Defence & Aerospace", 310.0),
@@ -76,6 +78,7 @@ NSE_STOCK_CATALOG = [
 
 SECTOR_OPTIONS = [
     "All Sectors",
+    "Indices",
     "Defence & Aerospace",
     "IT & Tech",
     "Banking & Finance",
@@ -152,9 +155,9 @@ selected_sector = kf1.selectbox("🏷️ Filter by Sector", SECTOR_OPTIONS, inde
 selected_price_band = kf2.selectbox("💰 Filter by Price Tier", PRICE_BAND_OPTIONS, index=0)
 typed_query = (
     kf3.text_input(
-        "🔍 NSE Symbol or Name",
+        "🔍 NSE Symbol, Index or Name",
         value="LICHSGFIN",
-        placeholder="Type letters like data, inf, hal...",
+        placeholder="Type data, nifty, banknifty, hal...",
     )
     .strip()
     .upper()
@@ -170,6 +173,19 @@ def _matches_price_band(approx_p, band):
     if band == "Above ₹2,000":
         return approx_p > 2000.0
     return True
+
+
+def _resolve_ticker(sym_str: str) -> str:
+    s = sym_str.strip().upper()
+    if not s:
+        return "LICHSGFIN.NS"
+    if s in {"NIFTY", "NIFTY50", "NIFTY 50", "^NSEI"}:
+        return "^NSEI"
+    if s in {"BANKNIFTY", "NIFTYBANK", "NIFTY BANK", "^NSEBANK"}:
+        return "^NSEBANK"
+    if s.startswith("^") or s.endswith(".NS") or s.endswith(".BO"):
+        return s
+    return f"{s}.NS"
 
 
 filtered_stocks = [
@@ -188,10 +204,11 @@ filtered_stocks = [
 with kf4:
     if filtered_stocks:
         options_list = [f"{sym} — {name} [{sec}]" for sym, name, sec, _ in filtered_stocks]
-        if q_clean and q_clean not in [s for s, _, _, _ in filtered_stocks]:
-            options_list.insert(0, f"{q_clean} — Custom NSE Symbol ({q_clean}.NS)")
+        if q_clean and q_clean not in [s.upper() for s, _, _, _ in filtered_stocks]:
+            custom_tk = _resolve_ticker(q_clean)
+            options_list.insert(0, f"{q_clean} — Custom Symbol ({custom_tk})")
         selected_entry = st.selectbox(
-            f"📋 Matching NSE Stocks ({len(options_list)} shown)",
+            f"📋 Matching NSE Stocks & Indices ({len(options_list)} shown)",
             options_list,
             index=0,
             key="adv_smc_nse_select",
@@ -200,7 +217,7 @@ with kf4:
     else:
         raw_sym = q_clean or "LICHSGFIN"
 
-ticker = raw_sym if raw_sym.endswith(".NS") else f"{raw_sym}.NS"
+ticker = _resolve_ticker(raw_sym)
 tf_choice = st.session_state.adv_smc_tf
 
 
@@ -223,9 +240,11 @@ def fetch_clean_smc(sym, tf):
     df = t_obj.history(period=p_map[tf], interval=i_map[tf], auto_adjust=True)
     df4 = t_obj.history(period="60d", interval="1h", auto_adjust=True)
 
-    req = {"Open", "High", "Low", "Close", "Volume"}
+    req = {"Open", "High", "Low", "Close"}
     if df is None or df.empty or not req.issubset(set(df.columns)):
         return pd.DataFrame(), pd.DataFrame()
+    if "Volume" not in df.columns:
+        df["Volume"] = 0.0
 
     df = df.reset_index()
     df.rename(columns={df.columns[0]: "Time"}, inplace=True)
@@ -270,7 +289,7 @@ df, df_4h = fetch_clean_smc(ticker, tf_choice)
 
 if df.empty:
     st.error(
-        f"No data returned for {ticker} on `{tf_choice}` interval. Check the exact NSE ticker (e.g., `DATAPATTNS`)."
+        f"No data returned for {ticker} on `{tf_choice}` interval. Check the exact NSE ticker (e.g., `DATAPATTNS` or `^NSEI`)."
     )
 else:
     df = df.reset_index(drop=True)
@@ -1206,19 +1225,37 @@ else:
         with bar_cols[-1]:
             st.markdown(
                 f"<div style='text-align:right; color:#D1D4DC; font-size:12px; font-family:monospace; padding-top:4px; white-space:nowrap;'>"
-                f"{ist_now_str} UTC+5:30   RTH "
+                f"{ist_now_str} UTC+5:30   RTH "
                 f"<span style='color:#2A2E39;'>|</span> "
                 f"<span style='color:#2962FF; font-weight:600;'>ADJ</span>"
                 f"</div>",
                 unsafe_allow_html=True,
             )
+
 from utils.auto_end_recorder import publish_page_picks
 
-_smc_data = (
-    locals().get("smc_df")
-    or locals().get("setups_df")
-    or locals().get("picks_df")
-    or locals().get("df")
-    or st.session_state.get("smc_setups")
+
+def _pick_non_empty_data(*candidates):
+    for item in candidates:
+        if item is None:
+            continue
+        if isinstance(item, pd.DataFrame):
+            if not item.empty:
+                return item
+        else:
+            try:
+                if len(item) > 0:
+                    return item
+            except TypeError:
+                return item
+    return None
+
+
+_smc_data = _pick_non_empty_data(
+    locals().get("smc_df"),
+    locals().get("setups_df"),
+    locals().get("picks_df"),
+    locals().get("df"),
+    st.session_state.get("smc_setups"),
 )
 publish_page_picks("0000_Graph_Advanced_SMC_Terminal", _smc_data)
