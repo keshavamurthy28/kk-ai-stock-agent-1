@@ -436,3 +436,10 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-14 13:36:26,2026-12-14 13:36,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 13:36:26,2026-12-14 13:36,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
 2026-12-14 13:37:27,2026-12-14 13:35,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25866.5,-0.21,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850,WAIT,70.39,56.31,91.51,116.14,Clear Runway — 87 pts to ceiling | 68 pts to floor
+2026-12-14 13:37:29,2026-12-14 13:37,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:37:29,2026-12-14 13:37,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:38:47,2026-12-14 13:38,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:38:47,2026-12-14 13:38,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:39:48,2026-12-14 13:39,Index_Options_Alpha_Sniper,PAGE_AUDIT,Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:39:48,2026-12-14 13:39,0001_Index_Options_Alpha_Sniper,PAGE_AUDIT,0001_Index_Options_Alpha_Sniper_VISIT,0.0,0.0,,,OPEN_LIVE,,,0.0,0.0,0.0,0.0,MARKET_OPEN
+2026-12-14 13:40:48,2026-12-14 13:40,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25858.6,-0.24,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850,WAIT,74.17,59.34,96.42,122.38,Clear Runway — 95 pts to ceiling | 60 pts to floor
