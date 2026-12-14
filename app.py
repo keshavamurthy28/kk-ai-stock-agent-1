@@ -281,13 +281,31 @@ else:
         use_container_width=True,
         hide_index=True,
     )
+
 from utils.auto_end_recorder import publish_page_picks
 
-_home_data = (
-    locals().get("recent_picks_df")
-    or locals().get("picks_df")
-    or locals().get("master_picks")
-    or locals().get("df")
-    or st.session_state.get("recent_logged_picks")
+
+def _pick_non_empty_data(*candidates):
+    for item in candidates:
+        if item is None:
+            continue
+        if isinstance(item, pd.DataFrame):
+            if not item.empty:
+                return item
+        else:
+            try:
+                if len(item) > 0:
+                    return item
+            except TypeError:
+                return item
+    return None
+
+
+_home_data = _pick_non_empty_data(
+    locals().get("recent_picks_df"),
+    locals().get("picks_df"),
+    locals().get("master_picks"),
+    locals().get("df"),
+    st.session_state.get("recent_logged_picks"),
 )
 publish_page_picks("Home_Terminal", _home_data)
