@@ -550,7 +550,7 @@ with head_col1:
     st.title("⚡ Nifty Options Top Action, Greeks & Expiry Guide")
     st.markdown(
         "Expert **SMC BOS/FVG + Intraday VWAP/EMA + Global Macro + Live OI Guardrail** NIFTY 50 options guide "
-        "with **free NSE sync / Kite Web copy-paste**, **Delta/Theta sizing**, and **Kite-colored Option Chain**."
+        "with **free NSE sync / Kite Web copy-paste**, **Delta/Theta sizing**, and **auto-release on bounces**."
     )
 
 with head_col2:
@@ -856,6 +856,14 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
     prev_latch = st.session_state.get("active_nifty_latch")
     guardrail_block, latched_note = "", ""
 
+    ema9_now = float(intel["DataFrame"]["EMA9"].iloc[-1])
+    ema20_now = float(intel["DataFrame"]["EMA20"].iloc[-1])
+    spot_now = float(intel["Spot"])
+    rsi_slope = float(intel["RSISlope"])
+
+    ce_momentum_alive = spot_now > ema9_now and spot_now >= ema20_now and rsi_slope >= -1.0
+    pe_momentum_alive = spot_now < ema9_now and spot_now <= ema20_now and rsi_slope <= 1.0
+
     htf_allows_ce = (htf_bias in ("BULLISH", "NEUTRAL")) or bullish_breakout
     htf_allows_pe = (htf_bias in ("BEARISH", "NEUTRAL")) or bearish_breakdown
 
@@ -863,18 +871,18 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
         st.session_state["active_nifty_latch"] = None
         opt_type = "WAIT"
         guardrail_block = f"Sideways Chop (ADX {adx_now:.1f} below {MIN_TREND_ADX:.0f} — wait for BOS)"
-    elif prev_latch and prev_latch.get("opt_type") == "CE" and not oc_ce_blocked and score >= HOLD_EXIT_SCORE and above_vwap and not bearish_breakdown:
+    elif prev_latch and prev_latch.get("opt_type") == "CE" and not oc_ce_blocked and score >= HOLD_EXIT_SCORE and above_vwap and ce_momentum_alive and not bearish_breakdown:
         opt_type = "CE"
         rec_strike = prev_latch.get("strike", rec_strike)
         latched_note = f" [LATCHED CE @ {rec_strike}]"
-    elif prev_latch and prev_latch.get("opt_type") == "PE" and not oc_pe_blocked and score <= -HOLD_EXIT_SCORE and below_vwap and not bullish_breakout:
+    elif prev_latch and prev_latch.get("opt_type") == "PE" and not oc_pe_blocked and score <= -HOLD_EXIT_SCORE and below_vwap and pe_momentum_alive and not bullish_breakout:
         opt_type = "PE"
         rec_strike = prev_latch.get("strike", rec_strike)
         latched_note = f" [LATCHED PE @ {rec_strike}]"
-    elif score >= MIN_CONVICTION_SCORE and not oc_ce_blocked and above_vwap and htf_allows_ce and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
+    elif score >= MIN_CONVICTION_SCORE and not oc_ce_blocked and above_vwap and ce_momentum_alive and htf_allows_ce and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "CE"
         st.session_state["active_nifty_latch"] = {"opt_type": "CE", "strike": rec_strike}
-    elif score <= -MIN_CONVICTION_SCORE and not oc_pe_blocked and below_vwap and htf_allows_pe and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
+    elif score <= -MIN_CONVICTION_SCORE and not oc_pe_blocked and below_vwap and pe_momentum_alive and htf_allows_pe and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "PE"
         st.session_state["active_nifty_latch"] = {"opt_type": "PE", "strike": rec_strike}
     else:
@@ -884,6 +892,14 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
             guardrail_block = oc_ce_blocked
         elif oc_pe_blocked and score < 0:
             guardrail_block = oc_pe_blocked
+        elif score <= -MIN_CONVICTION_SCORE and not pe_momentum_alive:
+            guardrail_block = f"Pullback/Bounce Active (Spot ₹{spot_now:,.0f} above 9/20 EMA or RSI rising {rsi_slope:+.1f}) — PE paused"
+        elif score >= MIN_CONVICTION_SCORE and not ce_momentum_alive:
+            guardrail_block = f"Dip/Pullback Active (Spot ₹{spot_now:,.0f} below 9/20 EMA or RSI falling {rsi_slope:+.1f}) — CE paused"
+        elif score <= -MIN_CONVICTION_SCORE and not htf_allows_pe:
+            guardrail_block = f"1H Trend is {htf_bias} without Bearish BOS — waiting for breakdown"
+        elif score >= MIN_CONVICTION_SCORE and not htf_allows_ce:
+            guardrail_block = f"1H Trend is {htf_bias} without Bullish BOS — waiting for breakout"
         elif abs(score) < MIN_CONVICTION_SCORE:
             guardrail_block = f"Score {score:+d} needs ±{MIN_CONVICTION_SCORE} confirmed strength ({intel['MacroSummary']})"
         elif score >= MIN_CONVICTION_SCORE and not above_vwap:
