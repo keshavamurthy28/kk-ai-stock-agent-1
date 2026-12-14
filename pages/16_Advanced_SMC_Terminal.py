@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+import re
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -110,22 +111,46 @@ INDEX_ALIASES = {
 }
 
 
-def resolve_ticker(raw_symbol: str) -> str:
+def parse_indian_option_query(raw_symbol: str):
+    """Parse inputs like 'nifty 26000CE', 'BANKNIFTY 64500 PE', or 'RELIANCE 1350 CE'."""
+    cleaned = " ".join(raw_symbol.strip().upper().split())
+    match = re.match(r"^([A-Z0-9\s&.-]+?)\s*(\d+(?:\.\d+)?)\s*(CE|PE)$", cleaned)
+    if not match:
+        return None
+    under_raw, strike_str, opt_type = match.groups()
+    under_key = under_raw.strip()
+    if under_key in INDEX_ALIASES:
+        under_ticker = INDEX_ALIASES[under_key]
+        under_label = under_key
+    else:
+        under_ticker = under_key if under_key.endswith(".NS") else f"{under_key}.NS"
+        under_label = under_key.replace(".NS", "")
+    return {
+        "raw_query": cleaned,
+        "underlying_label": under_label,
+        "underlying_ticker": under_ticker,
+        "strike": float(strike_str),
+        "option_type": opt_type,
+    }
+
+
+def resolve_ticker(raw_symbol: str):
     cleaned = " ".join(raw_symbol.strip().upper().split())
     if not cleaned:
-        return "^NSEI"
+        return "^NSEI", None
+    parsed_opt = parse_indian_option_query(cleaned)
+    if parsed_opt:
+        return parsed_opt["underlying_ticker"], parsed_opt
     if cleaned in INDEX_ALIASES:
-        return INDEX_ALIASES[cleaned]
+        return INDEX_ALIASES[cleaned], None
     if (
         cleaned.startswith("^")
         or cleaned.endswith(".NS")
         or cleaned.endswith(".BO")
-        or cleaned.endswith("CE")
-        or cleaned.endswith("PE")
         or ("-" in cleaned and len(cleaned) > 12)
     ):
-        return cleaned
-    return f"{cleaned}.NS"
+        return cleaned, None
+    return f"{cleaned}.NS", None
 
 
 # --- SIDEBAR CONTROLS ---
@@ -146,14 +171,15 @@ selected_stock_name = st.sidebar.selectbox(
     "Search & Select Stock / Index", matching_keys, index=0
 )
 ticker_symbol = ALL_STOCKS[selected_stock_name]
+parsed_option = None
 
 # Unrestricted Custom Manual Ticker / Index / Option Input
 custom_input = st.sidebar.text_input(
     "Or Type Any Stock, Index or Option Manually",
-    placeholder="e.g., NIFTY 50, BANKNIFTY, IOC.NS, AAPL250117C00250000",
+    placeholder="e.g., NIFTY 26000CE, BANKNIFTY, IOC.NS, AAPL250117C00250000",
 )
 if custom_input.strip():
-    ticker_symbol = resolve_ticker(custom_input)
+    ticker_symbol, parsed_option = resolve_ticker(custom_input)
 
 timeframe = st.sidebar.selectbox(
     "Select Timeframe / Interval", ["1m", "5m", "15m", "1h", "1d"], index=2
@@ -187,7 +213,7 @@ data = load_data(ticker_symbol, period, timeframe)
 if data.empty:
     st.error(
         f"No market data found for `{ticker_symbol}`. For Indian indices use `^NSEI` / `^NSEBANK`, "
-        "for NSE stocks use `SYMBOL.NS`, or enter a valid Yahoo Finance option contract symbol."
+        "for NSE stocks use `SYMBOL.NS`, or enter a valid Yahoo Finance ticker."
     )
     st.stop()
 
@@ -269,6 +295,24 @@ else:
     stop_loss = round(day_high * 1.005, 2)
     target = round(latest_close - (stop_loss - latest_close) * 2.0, 2)
 
+# --- OPTION QUERY CONTEXT BANNER ---
+if parsed_option:
+    strike_val = parsed_option["strike"]
+    opt_kind = parsed_option["option_type"]
+    points_diff = strike_val - latest_close
+    moneyness = (
+        ("ITM" if latest_close > strike_val else "OTM")
+        if opt_kind == "CE"
+        else ("ITM" if latest_close < strike_val else "OTM")
+    )
+    st.info(
+        f"**Option Query Detected (`{parsed_option['raw_query']}`):** `yfinance` does not stream NSE option-chain "
+        f"candles directly, so the chart below tracks the underlying **`{ticker_symbol}`** at **`{latest_close:,.2f}`** "
+        f"(Strike **`{strike_val:,.0f} {opt_kind}`** is **`{moneyness}`** by **`{abs(points_diff):,.2f}`** pts). "
+        "Check live option premium & OI on [NSE India Option Chain](https://www.nseindia.in/option-chain) or "
+        "[Sensibull Option Chain](https://web.sensibull.com/option-chain?tradingsymbol=NIFTY)."
+    )
+
 # --- DASHBOARD METRICS BAR ---
 col1, col2, col3, col4 = st.columns(4)
 col1.metric(
@@ -313,6 +357,16 @@ fig.add_trace(
     row=1,
     col=1,
 )
+if parsed_option:
+    fig.add_hline(
+        y=parsed_option["strike"],
+        line_dash="dot",
+        line_color="#FFD700",
+        annotation_text=f"Strike {parsed_option['strike']:,.0f} {parsed_option['option_type']}",
+        annotation_position="top left",
+        row=1,
+        col=1,
+    )
 fig.add_trace(
     go.Scatter(
         x=df.index,
