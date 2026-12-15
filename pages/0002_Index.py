@@ -540,12 +540,8 @@ with st.sidebar:
     enforce_session_gate = st.toggle("Enforce Timing Guardrail", value=True)
     log_to_pa = st.toggle("Push to Profit Analyser", value=True)
     force_outside = st.checkbox("Test recording outside market hours", value=False)
-    if st.button("🔓 Reset Active Signal Latch", use_container_width=True):
-        st.session_state["active_nifty_latch"] = None
-        st.toast("Signal latch cleared.", icon="🔓")
-        st.rerun()
 
-head_col1, head_col2 = st.columns([3, 1.2])
+head_col1, head_col2 = st.columns([2.6, 1.6])
 with head_col1:
     st.title("⚡ Nifty Options Top Action, Greeks & Expiry Guide")
     st.markdown(
@@ -555,9 +551,9 @@ with head_col1:
 
 with head_col2:
     st.markdown("<br>", unsafe_allow_html=True)
-    r_col1, r_col2, r_col3 = st.columns([1.2, 1, 1])
+    r_col1, r_col2, r_col3, r_col4 = st.columns([1.15, 0.9, 0.9, 1.1])
     with r_col1:
-        if st.button("🔄 Refresh", type="primary", use_container_width=True):
+        if st.button("🔄 Refresh Now", type="primary", use_container_width=True):
             st.cache_data.clear()
             st.toast("Refreshing Nifty, SMC & Option Chain...", icon="⚡")
             st.rerun()
@@ -565,6 +561,11 @@ with head_col2:
         live_stream = st.toggle("Live (15s)", value=False)
     with r_col3:
         auto_refresh = st.toggle("Auto (60s)", value=False)
+    with r_col4:
+        if st.button("🔓 Reset Latch", use_container_width=True):
+            st.session_state["active_nifty_latch"] = None
+            st.toast("Signal latch cleared.", icon="🔓")
+            st.rerun()
     market_badge = "🟢 Market Open" if is_market_open else "🟡 Market Closed"
     st.caption(f"{market_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
 
@@ -1031,7 +1032,7 @@ raw_intel = fetch_predictive_nifty_engine(
 )
 
 if not raw_intel:
-    st.error("⚠️ Could not load Nifty data right now. Click **Refresh** to try again.")
+    st.error("⚠️ Could not load Nifty data right now. Click **Refresh Now** to try again.")
 else:
     intel = resolve_latched_signal(raw_intel)
     session_ok, session_msg = _evaluate_session_guardrail(
