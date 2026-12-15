@@ -4762,5 +4762,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 0.73x | Flow \u20b9+4.57 Cr"
+  },
+  {
+    "trade_id": "PKL_20261215_0835_Matched Super Signal (Top 2)_SUNPHARMA.NS",
+    "recorded_at_ist": "2026-12-15 08:35:05",
+    "bucket_ist": "2026-12-15 08:35",
+    "source_page": "Matched Super Signal (Top 2)",
+    "symbol": "SUNPHARMA.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 1975.07,
+    "sl": 1931.62,
+    "t1": 2040.24,
+    "t2": 2070.66,
+    "last_observed_px": 1975.07,
+    "max_seen_px": 1975.07,
+    "min_seen_px": 1975.07,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udfe2 NIGHT-BEFORE TRIGGERED | 20D Breakout + EMA20/50 Stack + 2.61x RVOL"
   }
 ]
