@@ -3,6 +3,7 @@ import hashlib
 from io import StringIO
 from pathlib import Path
 import sys
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -12,7 +13,8 @@ import streamlit as st
 import yfinance as yf
 
 st.set_page_config(
-    page_title="All-NSE Order Block & Live Trade Scanner", layout="wide"
+    page_title="All-NSE Order Block & Live Trade Scanner",
+    layout="wide",
 )
 
 ist = pytz.timezone("Asia/Kolkata")
@@ -57,7 +59,8 @@ def _normalize_nse_symbol(raw_sym: str) -> str:
 
 
 def _save_breakout_picks_to_ledger(
-    picks: list[dict], module_label: str = "Multi-Stock Breakout Top 3"
+    picks: list[dict],
+    module_label: str = "Multi-Stock Breakout Top 3",
 ) -> int:
     if not picks:
         return 0
@@ -71,19 +74,10 @@ def _save_breakout_picks_to_ledger(
     ledger_dir.mkdir(parents=True, exist_ok=True)
     ledger_file = ledger_dir / "pick_click_ledger.csv"
     cols = [
-        "pick_id",
-        "logged_at_ist",
-        "session_date",
-        "iso_week",
-        "module",
-        "symbol",
-        "side",
-        "entry_price",
-        "stop_loss",
-        "target_1",
-        "target_2",
-        "notes",
+        "pick_id", "logged_at_ist", "session_date", "iso_week", "module",
+        "symbol", "side", "entry_price", "stop_loss", "target_1", "target_2", "notes",
     ]
+
     ts_str = now_ist.strftime("%Y-%m-%d %H:%M:%S IST")
     s_date = now_ist.strftime("%Y-%m-%d")
     i_week = f"{now_ist.isocalendar().year}-W{now_ist.isocalendar().week:02d}"
@@ -91,6 +85,7 @@ def _save_breakout_picks_to_ledger(
 
     existing = pd.read_csv(ledger_file) if ledger_file.exists() else pd.DataFrame(columns=cols)
     seen = set(existing["pick_id"].dropna().astype(str)) if not existing.empty else set()
+
     new_rows = []
     for p in picks:
         base_sym = _normalize_nse_symbol(p["symbol"])
@@ -117,8 +112,10 @@ def _save_breakout_picks_to_ledger(
             "target_2": round(float(p["t2"]), 2),
             "notes": str(p.get("notes", "")),
         })
+
     if not new_rows:
         return 0
+
     out = pd.concat([existing, pd.DataFrame(new_rows)], ignore_index=True).drop_duplicates(
         subset=["pick_id"], keep="first"
     )
@@ -155,7 +152,6 @@ def fetch_all_nse_equities() -> tuple[list[str], str]:
                 return symbols, f"Live NSE EQUITY_L ({len(symbols)} EQ stocks)"
     except Exception:
         pass
-
     return FALLBACK_NSE_UNIVERSE, f"Fallback Universe ({len(FALLBACK_NSE_UNIVERSE)} stocks)"
 
 
@@ -196,7 +192,6 @@ def fetch_multi_stock_breakouts(
     """Scans across all supplied NSE tickers in batched multithreaded chunks."""
     period_map = {"1d": "30d", "1h": "15d", "15m": "5d"}
     period = period_map.get(tf_choice, "30d")
-
     yf_map = {sym: f"{sym}.NS" for sym in symbols}
     yf_tickers = list(yf_map.values())
 
@@ -215,7 +210,6 @@ def fetch_multi_stock_breakouts(
             (b_idx + 1) / total_batches,
             text=f"Scanning batch {b_idx + 1}/{total_batches} ({end_i}/{len(yf_tickers)} stocks)...",
         )
-
         try:
             batch_df = yf.download(
                 tickers=chunk,
@@ -236,11 +230,10 @@ def fetch_multi_stock_breakouts(
             hist = _extract_ticker_df(batch_df, yf_sym)
             if hist is None:
                 continue
-
             valid_frames += 1
+
             latest = hist.iloc[-1]
             prev = hist.iloc[-2]
-
             ltp = float(latest["Close"])
             prev_close = float(prev["Close"])
             if prev_close <= 0 or np.isnan(ltp) or np.isnan(prev_close):
@@ -255,8 +248,11 @@ def fetch_multi_stock_breakouts(
             hist["EMA_21"] = hist["Close"].ewm(span=21, adjust=False).mean()
             hist["EMA_50"] = hist["Close"].ewm(span=50, adjust=False).mean()
 
-            # Rolling breakout reference (prior 10-bar high)
-            prior_high = float(hist["High"].iloc[-11:-1].max()) if len(hist) >= 11 else float(hist["High"].iloc[:-1].max())
+            prior_high = (
+                float(hist["High"].iloc[-11:-1].max())
+                if len(hist) >= 11
+                else float(hist["High"].iloc[:-1].max())
+            )
             is_fresh_high = ltp >= prior_high
 
             if change_pct >= min_change_pct and vol_mult >= min_vol_mult:
@@ -265,13 +261,11 @@ def fetch_multi_stock_breakouts(
                 risk = max(ltp - stop_loss, ltp * 0.005)
                 target_1 = round(ltp + (risk * rr_mult), 2)
                 target_2 = round(ltp + (risk * (rr_mult + 1.5)), 2)
-
                 status = (
                     "🔥 Fresh Range Breakout + Volume Surge"
                     if is_fresh_high
                     else "⚡ Momentum + Volume Surge Setup"
                 )
-
                 scanned_results.append({
                     "Stock": sym,
                     "Action": action,
@@ -290,9 +284,7 @@ def fetch_multi_stock_breakouts(
 
     df = pd.DataFrame(scanned_results)
     if not df.empty:
-        df = df.sort_values(by=["Change_%", "Vol_Num"], ascending=[False, False]).reset_index(
-            drop=True
-        )
+        df = df.sort_values(by=["Change_%", "Vol_Num"], ascending=[False, False]).reset_index(drop=True)
         df = df.drop(columns=["Vol_Num"])
 
     diag = {
@@ -302,6 +294,76 @@ def fetch_multi_stock_breakouts(
         "failed_batches": failed_batches,
     }
     return df, diag
+
+
+def _build_stock_chart(row: pd.Series, stock_name: str, timeframe: str) -> go.Figure | None:
+    hist_df = row.get("History")
+    if hist_df is None or hist_df.empty:
+        return None
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Candlestick(
+            x=hist_df.index,
+            open=hist_df["Open"],
+            high=hist_df["High"],
+            low=hist_df["Low"],
+            close=hist_df["Close"],
+            name="Price Action",
+            increasing_line_color="#00E676",
+            decreasing_line_color="#FF5252",
+        )
+    )
+    if "EMA_9" in hist_df.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=hist_df.index,
+                y=hist_df["EMA_9"],
+                line=dict(color="#29B6F6", width=1.5),
+                name="EMA 9",
+            )
+        )
+    if "EMA_21" in hist_df.columns:
+        fig.add_trace(
+            go.Scatter(
+                x=hist_df.index,
+                y=hist_df["EMA_21"],
+                line=dict(color="#FFA726", width=1.5),
+                name="EMA 21",
+            )
+        )
+    if len(hist_df) >= 5:
+        recent_low = float(hist_df["Low"].iloc[-3])
+        recent_high = float(hist_df["High"].iloc[-5])
+        fig.add_hrect(
+            y0=recent_high,
+            y1=recent_low,
+            fillcolor="rgba(0, 230, 118, 0.12)",
+            layer="below",
+            line_width=0,
+            annotation_text="Recent Range Zone",
+            annotation_position="bottom right",
+        )
+    fig.add_hline(
+        y=row["Target_1"],
+        line_dash="dash",
+        line_color="#00E676",
+        annotation_text=f"Target 1: ₹{row['Target_1']}",
+    )
+    fig.add_hline(
+        y=row["Stop_Loss"],
+        line_dash="dash",
+        line_color="#FF5252",
+        annotation_text=f"Stop Loss: ₹{row['Stop_Loss']}",
+    )
+    fig.update_layout(
+        title=f"Breakout Analysis — {stock_name} ({timeframe})",
+        yaxis_title="Price (INR ₹)",
+        template="plotly_dark",
+        height=420,
+        xaxis_rangeslider_visible=False,
+    )
+    return fig
 
 
 st.title("🌐 All-NSE Institutional Signal Scanner (Full Market Mode)")
@@ -386,10 +448,9 @@ if df_breakouts.empty:
         "Try lowering 'Min % Move' or 'Min Volume Multiple' in the sidebar, "
         "or switch timeframes (`1d` / `1h` / `15m`)."
     )
-    df_shown = pd.DataFrame(columns=[
-        "Stock", "Action", "LTP", "Change_%", "Volume_Spurt",
-        "Stop_Loss", "Target_1", "Target_2", "Status", "History"
-    ])
+    df_shown = pd.DataFrame(
+        columns=["Stock", "Action", "LTP", "Change_%", "Volume_Spurt", "Stop_Loss", "Target_1", "Target_2", "Status", "History"]
+    )
 else:
     if signal_filter == "BUY ONLY":
         df_shown = df_breakouts[df_breakouts["Action"] == "BUY"].reset_index(drop=True)
@@ -410,115 +471,54 @@ breakout_payload = [
     for _, r in top3_breakouts.iterrows()
 ]
 
-st.session_state.setdefault("live_scanner_picks", {})[
-    "Multi-Stock Breakout Top 3"
-] = breakout_payload
+st.session_state.setdefault("live_scanner_picks", {})["Multi-Stock Breakout Top 3"] = breakout_payload
 
-if breakout_payload and st.button(
-    "📌 Log Top 3 Breakout Picks to History Ledger", type="primary"
-):
-    saved_b = _save_breakout_picks_to_ledger(
-        breakout_payload, "Multi-Stock Breakout Top 3"
-    )
+if breakout_payload and st.button("📌 Log Top 3 Breakout Picks to History Ledger", type="primary"):
+    saved_b = _save_breakout_picks_to_ledger(breakout_payload, "Multi-Stock Breakout Top 3")
     st.success(f"Recorded {saved_b} Top 3 breakout pick(s) to history ledger.")
 
 st.markdown(f"### 🚀 Scan Results ({len(df_shown)} Active Setups Found)")
+selected_idx = 0
+
 if not df_shown.empty:
-    st.dataframe(
-        df_shown.drop(columns=["History"]), use_container_width=True, hide_index=True
+    st.caption("👆 Click any row in the table below to pop down its signal card and breakout chart.")
+    table_event = st.dataframe(
+        df_shown.drop(columns=["History"]),
+        use_container_width=True,
+        hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
+        key="breakout_results_table",
     )
+    selected_rows = []
+    if hasattr(table_event, "selection") and getattr(table_event.selection, "rows", None):
+        selected_rows = table_event.selection.rows
+    elif isinstance(table_event, dict):
+        selected_rows = table_event.get("selection", {}).get("rows", [])
+
+    if selected_rows and 0 <= selected_rows[0] < len(df_shown):
+        selected_idx = int(selected_rows[0])
+
+    selected_row = df_shown.iloc[selected_idx]
+    stock_name = selected_row["Stock"]
 
     st.markdown("---")
-    st.subheader("🎯 Actionable Signal Cards & Charts")
+    st.subheader("🎯 Selected Stock Setup & Chart")
+    st.markdown(f"### 🟢 {stock_name} (+{selected_row['Change_%']}%) — Action: {selected_row['Action']}")
 
-    for _, row in df_shown.iterrows():
-        stock_name = row["Stock"]
-        st.markdown(
-            f"### 🟢 {stock_name} (+{row['Change_%']}%) — Action: {row['Action']}"
-        )
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("LTP & Vol", f"₹{selected_row['LTP']:,.2f}", selected_row["Volume_Spurt"])
+    col2.metric("Stop Loss", f"₹{selected_row['Stop_Loss']:,.2f}", "Protected Risk")
+    col3.metric("Target 1", f"₹{selected_row['Target_1']:,.2f}", "Primary Profit")
+    col4.metric("Target 2", f"₹{selected_row['Target_2']:,.2f}", "Extended Target")
 
-        col1, col2, col3, col4 = st.columns(4)
-        col1.metric("LTP & Vol", f"₹{row['LTP']:,.2f}", row["Volume_Spurt"])
-        col2.metric("Stop Loss", f"₹{row['Stop_Loss']:,.2f}", "Protected Risk")
-        col3.metric("Target 1", f"₹{row['Target_1']:,.2f}", "Primary Profit")
-        col4.metric("Target 2", f"₹{row['Target_2']:,.2f}", "Extended Target")
+    st.info(f"💡 **Status / Setup:** {selected_row['Status']}")
 
-        st.info(f"💡 **Status / Setup:** {row['Status']}")
+    chart_fig = _build_stock_chart(selected_row, stock_name, selected_timeframe)
+    if chart_fig is not None:
+        st.plotly_chart(chart_fig, use_container_width=True)
 
-        hist_df = row["History"]
-        if hist_df is not None and not hist_df.empty:
-            fig = go.Figure()
-
-            fig.add_trace(
-                go.Candlestick(
-                    x=hist_df.index,
-                    open=hist_df["Open"],
-                    high=hist_df["High"],
-                    low=hist_df["Low"],
-                    close=hist_df["Close"],
-                    name="Price Action",
-                    increasing_line_color="#00E676",
-                    decreasing_line_color="#FF5252",
-                )
-            )
-
-            if "EMA_9" in hist_df.columns:
-                fig.add_trace(
-                    go.Scatter(
-                        x=hist_df.index,
-                        y=hist_df["EMA_9"],
-                        line=dict(color="#29B6F6", width=1.5),
-                        name="EMA 9",
-                    )
-                )
-            if "EMA_21" in hist_df.columns:
-                fig.add_trace(
-                    go.Scatter(
-                        x=hist_df.index,
-                        y=hist_df["EMA_21"],
-                        line=dict(color="#FFA726", width=1.5),
-                        name="EMA 21",
-                    )
-                )
-
-            if len(hist_df) >= 5:
-                recent_low = float(hist_df["Low"].iloc[-3])
-                recent_high = float(hist_df["High"].iloc[-5])
-                fig.add_hrect(
-                    y0=recent_high,
-                    y1=recent_low,
-                    fillcolor="rgba(0, 230, 118, 0.12)",
-                    layer="below",
-                    line_width=0,
-                    annotation_text="Recent Range Zone",
-                    annotation_position="bottom right",
-                )
-
-            fig.add_hline(
-                y=row["Target_1"],
-                line_dash="dash",
-                line_color="#00E676",
-                annotation_text=f"Target 1: ₹{row['Target_1']}",
-            )
-            fig.add_hline(
-                y=row["Stop_Loss"],
-                line_dash="dash",
-                line_color="#FF5252",
-                annotation_text=f"Stop Loss: ₹{row['Stop_Loss']}",
-            )
-
-            fig.update_layout(
-                title=f"Breakout Analysis — {stock_name} ({selected_timeframe})",
-                yaxis_title="Price (INR ₹)",
-                template="plotly_dark",
-                height=420,
-                xaxis_rangeslider_visible=False,
-            )
-
-            st.plotly_chart(fig, use_container_width=True)
-
-        st.markdown("---")
-
+st.markdown("---")
 if callable(publish_page_picks):
-    _page_data = df_shown if not df_shown.empty else None
-    publish_page_picks("09_Multi_Stock_Breakout_Scanner", _page_data)
+    _page_picks = breakout_payload if breakout_payload else None
+    publish_page_picks("09_Multi_Stock_Breakout_Scanner", _page_picks)
