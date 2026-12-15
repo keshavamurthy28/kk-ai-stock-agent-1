@@ -5015,5 +5015,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Nifty 50 Core | Vol Surge 2.14x | +3.32%"
+  },
+  {
+    "trade_id": "PKL_20261215_0835_Multi-Stock Breakout Top 3_MSTCLTD.NS",
+    "recorded_at_ist": "2026-12-15 08:35:54",
+    "bucket_ist": "2026-12-15 08:35",
+    "source_page": "Multi-Stock Breakout Top 3",
+    "symbol": "MSTCLTD.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 783.35,
+    "sl": 745.0,
+    "t1": 820.0,
+    "t2": 850.0,
+    "last_observed_px": 783.35,
+    "max_seen_px": 783.35,
+    "min_seen_px": 783.35,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "1d | Vol 3.5x | +20.0%"
   }
 ]
