@@ -38,7 +38,7 @@ is_market_open = (
 PAGE_KEY = "0002_Index"
 ADVANCE_ALERT_POINTS = 40.0
 MIN_ROOM_TO_FENCE_PTS = 8.0
-MIN_CONVICTION_SCORE = 38
+MIN_CONVICTION_SCORE = 28
 HOLD_EXIT_SCORE = 15
 MIN_TREND_ADX = 15.0
 LOT_SIZE = 65
@@ -580,7 +580,7 @@ with col_c3:
 with col_c4:
     expected_pt_gain = st.number_input("📈 Expected Prem. Pt Gain", min_value=1.0, max_value=500.0, value=15.0, step=1.0)
 with col_c5:
-    timeframe_choice = st.selectbox("⏱️ Chart Speed", ["15m (Intraday)", "5m (Quick Scalp)", "1h (Broader Move)"], index=0)
+    timeframe_choice = st.selectbox("⏱️ Chart Speed", ["5m (Quick Scalp)", "15m (Intraday)", "1h (Broader Move)"], index=0)
 
 ltp_col1, ltp_col2 = st.columns([1.8, 1.5])
 with ltp_col1:
@@ -605,7 +605,7 @@ with st.expander("📋 Paste Free Kite Web Option Chain Text (Ctrl+A → Ctrl+C 
 selected_expiry_iso = label_to_iso[expiry_choice]
 days_to_expiry = max(0, (date.fromisoformat(selected_expiry_iso) - now_ist.date()).days)
 selected_qty = {f"1 Lot ({LOT_SIZE} Qty)": LOT_SIZE, f"2 Lots ({LOT_SIZE * 2} Qty)": LOT_SIZE * 2, f"4 Lots ({LOT_SIZE * 4} Qty)": LOT_SIZE * 4, f"8 Lots ({LOT_SIZE * 8} Qty)": LOT_SIZE * 8}[lot_multiplier]
-period_val, interval_val = {"15m (Intraday)": ("5d", "15m"), "5m (Quick Scalp)": ("2d", "5m"), "1h (Broader Move)": ("1mo", "1h")}[timeframe_choice]
+period_val, interval_val = {"5m (Quick Scalp)": ("2d", "5m"), "15m (Intraday)": ("5d", "15m"), "1h (Broader Move)": ("1mo", "1h")}[timeframe_choice]
 
 
 def build_kite_style_reference_chain(spot_ltp: float, dte: int, iv_pct: float):
@@ -748,15 +748,38 @@ def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, 
     score = macro["macro_score"]
     reasons = [f"1H:{htf_bias}", f"SMC:{smc['BOS']}", f"ADX:{adx_now:.0f}"]
 
-    bearish_breakdown = (spot_ltp < ema9_now and spot_ltp < ema20_now and spot_ltp < ema50_now) or smc["BOS"] == "BEARISH_BOS"
-    bullish_breakout = (spot_ltp > ema9_now and spot_ltp > ema20_now and spot_ltp > ema50_now) or smc["BOS"] == "BULLISH_BOS"
+    vwap_rejection_drop = (
+        below_vwap
+        and spot_ltp < ema9_now
+        and spot_ltp < ema20_now
+        and (tdh - spot_ltp) >= 45.0
+        and rsi_slope <= -3.0
+    )
+    vwap_reclaim_surge = (
+        above_vwap
+        and spot_ltp > ema9_now
+        and spot_ltp > ema20_now
+        and (spot_ltp - tdl) >= 45.0
+        and rsi_slope >= 3.0
+    )
+
+    bearish_breakdown = (
+        (spot_ltp < ema9_now and spot_ltp < ema20_now and spot_ltp < ema50_now)
+        or smc["BOS"] == "BEARISH_BOS"
+        or vwap_rejection_drop
+    )
+    bullish_breakout = (
+        (spot_ltp > ema9_now and spot_ltp > ema20_now and spot_ltp > ema50_now)
+        or smc["BOS"] == "BULLISH_BOS"
+        or vwap_reclaim_surge
+    )
 
     if bearish_breakdown:
         score -= 32
-        reasons.append("Bearish BOS / 50-EMA Breakdown")
+        reasons.append("Bearish Breakdown / VWAP Rejection")
     elif bullish_breakout:
         score += 32
-        reasons.append("Bullish BOS / 50-EMA Breakout")
+        reasons.append("Bullish Breakout / VWAP Reclaim")
     elif spot_ltp < ema20_now and spot_ltp < ema9_now:
         score -= 18
     elif spot_ltp > ema20_now and spot_ltp > ema9_now:
@@ -776,8 +799,12 @@ def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, 
 
     if latest_rsi > 55 and rsi_slope > 0:
         score += 18
-    elif latest_rsi < 47 and rsi_slope < 0:
+    elif latest_rsi < 48 and rsi_slope < 0:
         score -= 18
+    elif rsi_slope <= -4.0 and below_vwap:
+        score -= 18
+    elif rsi_slope >= 4.0 and above_vwap:
+        score += 18
     elif rsi_slope > 2.5:
         score += 8
     elif rsi_slope < -2.5:
