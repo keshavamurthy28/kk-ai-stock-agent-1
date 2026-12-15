@@ -45,6 +45,16 @@ def _is_market_open_ist(dt_ist: datetime) -> bool:
     return dt_ist.weekday() < 5 and dt_time(9, 15) <= dt_ist.time() <= dt_time(15, 30)
 
 
+def _is_valid_market_ts(ts_raw: str) -> bool:
+    """Returns True only if timestamp falls within NSE market hours (Mon-Fri, 09:15 - 15:30 IST)."""
+    clean = str(ts_raw or "").replace(" IST", "").strip()
+    ts = pd.to_datetime(clean, errors="coerce")
+    if pd.isna(ts):
+        return False
+    dt_ist = ts.tz_localize(IST_ZONE) if ts.tzinfo is None else ts.tz_convert(IST_ZONE)
+    return _is_market_open_ist(dt_ist)
+
+
 def _safe_float(val: Any, default: float = 0.0) -> float:
     num = pd.to_numeric(val, errors="coerce")
     return float(num) if pd.notna(num) else default
@@ -144,6 +154,7 @@ def _promote_all_sources_to_ledger(
     trades: list[dict[str, Any]],
     tracker_df: pd.DataFrame,
     default_lots: int = 1,
+    only_market_hours: bool = True,
 ) -> tuple[list[dict[str, Any]], int]:
     """Unifies picks from pick_click_ledger.csv, market_tracker_log.csv, and session_state into permanent ledger."""
     candidates: list[dict[str, Any]] = []
@@ -156,11 +167,13 @@ def _promote_all_sources_to_ledger(
             sym = str(row.get("symbol") or "").strip().upper()
             if not _is_valid_symbol(sym):
                 continue
+            ts_raw = str(row.get("logged_at_ist") or "").replace(" IST", "").strip()
+            if not ts_raw or (only_market_hours and not _is_valid_market_ts(ts_raw)):
+                continue
             entry = _safe_float(row.get("entry_price"), 0.0)
             if entry <= 0:
                 continue
             pg = canonical_page_name(str(row.get("module") or "Scanner_Module"))
-            ts_raw = str(row.get("logged_at_ist") or _now_ist().strftime("%Y-%m-%d %H:%M:%S")).replace(" IST", "").strip()
             date_tag, time_tag = _extract_dt_tokens(ts_raw)
             side = str(row.get("side") or "BUY").upper()
             is_short = "SELL" in side or "SHORT" in side
@@ -200,12 +213,14 @@ def _promote_all_sources_to_ledger(
             ).strip().upper()
             if not _is_valid_symbol(sym):
                 continue
+            ts_raw = str(
+                row.get("recorded_at_ist") or row.get("bucket_ist") or row.get("timestamp") or ""
+            ).strip()
+            if not ts_raw or (only_market_hours and not _is_valid_market_ts(ts_raw)):
+                continue
             pg = canonical_page_name(
                 str(row.get("source_page") or row.get("page") or row.get("Page") or "Scanner_Page")
             )
-            ts_raw = str(
-                row.get("recorded_at_ist") or row.get("bucket_ist") or row.get("timestamp") or _now_ist().strftime("%Y-%m-%d %H:%M:%S")
-            ).strip()
             date_tag, time_tag = _extract_dt_tokens(ts_raw)
             entry = _safe_float(row.get("entry") or row.get("price") or row.get("ltp"), 0.0)
             if entry <= 0:
@@ -215,8 +230,7 @@ def _promote_all_sources_to_ledger(
             sl = _safe_float(row.get("sl") or row.get("stop_loss"), 0.0) or round(entry * (1.02 if is_short else 0.98), 2)
             t1 = _safe_float(row.get("t1") or row.get("target_1") or row.get("target"), 0.0) or round(entry * (0.97 if is_short else 1.03), 2)
             t2 = _safe_float(row.get("t2") or row.get("target_2"), 0.0) or round(entry * (0.94 if is_short else 1.06), 2)
-            
-            # Always append time_tag if raw trade_id lacks a timestamp so same-day repeats are preserved
+
             raw_tid = str(row.get("trade_id") or "").strip()
             if raw_tid and time_tag in raw_tid:
                 tid = raw_tid
@@ -262,10 +276,12 @@ def _promote_all_sources_to_ledger(
                 sym = str(item.get("symbol") or item.get("ticker") or "").strip().upper()
                 if not _is_valid_symbol(sym):
                     continue
+                ts_raw = str(item.get("recorded_at_ist") or "").strip()
+                if not ts_raw or (only_market_hours and not _is_valid_market_ts(ts_raw)):
+                    continue
                 entry = _safe_float(item.get("entry") or item.get("ltp") or item.get("price"), 0.0)
                 if entry <= 0:
                     continue
-                ts_raw = str(item.get("recorded_at_ist") or _now_ist().strftime("%Y-%m-%d %H:%M:%S"))
                 date_tag, time_tag = _extract_dt_tokens(ts_raw)
                 side = str(item.get("side") or "BUY").upper()
                 is_short = "SELL" in side or "SHORT" in side
@@ -402,6 +418,7 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             month_str = dt_ist.strftime("%Y-%m")
             year_str = dt_ist.strftime("%Y")
             ts_str = dt_ist.strftime("%Y-%m-%d %H:%M:%S")
+            in_mkt_hrs = _is_market_open_ist(dt_ist)
         else:
             date_str = str(t.get("Date") or "Unknown")
             time_only = str(t.get("Time") or "")
@@ -409,6 +426,7 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             month_str = str(t.get("Month") or "Unknown")
             year_str = str(t.get("Year") or "Unknown")
             ts_str = str(t.get("recorded_at_ist", ""))
+            in_mkt_hrs = False
 
         entry_val = _safe_float(t.get("entry"), 0.0)
         latest_val = _safe_float(t.get("last_observed_px") or t.get("exit_price") or entry_val, entry_val)
@@ -418,6 +436,8 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             "trade_id": str(t.get("trade_id", "")),
             "Time (IST)": ts_str,
             "Time Only": time_only,
+            "Session": "Market Hours" if in_mkt_hrs else "After-Hours",
+            "In_Mkt_Hrs": in_mkt_hrs,
             "Date": date_str,
             "Week": week_str,
             "Month": month_str,
@@ -485,7 +505,7 @@ def _build_excel_bytes(ledger_df: pd.DataFrame, tracker_df: pd.DataFrame) -> byt
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
         if ledger_df.empty:
             pd.DataFrame(columns=[
-                "Date (IST)", "Time (IST)", "Week", "Month", "Source Page", "Symbol",
+                "Date (IST)", "Time (IST)", "Session", "Week", "Month", "Source Page", "Symbol",
                 "Side", "Qty", "Entry (₹)", "Stop-Loss (₹)", "Target 1 (₹)", "Target 2 (₹)",
                 "Latest / Exit Px", "Status", "T1 Hit?", "T2 Hit?", "SL Hit?",
                 "Realized PnL (₹)", "Proj T1 PnL (₹)", "Proj T2 PnL (₹)", "Notes"
@@ -494,6 +514,7 @@ def _build_excel_bytes(ledger_df: pd.DataFrame, tracker_df: pd.DataFrame) -> byt
             export_df = pd.DataFrame({
                 "Date (IST)": ledger_df["Date"],
                 "Time (IST)": ledger_df["Time Only"],
+                "Session": ledger_df["Session"],
                 "Week": ledger_df["Week"],
                 "Month": ledger_df["Month"],
                 "Source Page": ledger_df["Page"],
@@ -590,18 +611,19 @@ h1, h2 = st.columns([2.6, 1.8])
 with h1:
     st.title("📒 Permanent Cross-Check Ledger & Target Accuracy")
     st.markdown(
-        "Automatically captures **every stock/option setup triggered across all pages**, tracks whether **T1 / T2 / SL** was reached, "
-        "and calculates **page-by-page accuracy forever** via GitHub Sync + Daily Excel backup."
+        "Automatically captures **market-hours setups (9:15 AM – 3:30 PM IST)** across all pages, tracks **T1 / T2 / SL** outcomes, "
+        "and lets you **clean or keep rows anytime** via GitHub Sync + Daily Excel backup."
     )
 
 with h2:
     st.markdown("<br>", unsafe_allow_html=True)
     b1, b2, b3, b4 = st.columns([1.2, 0.9, 0.9, 1.0])
     pull_gh_clicked = False
+    manual_sync_clicked = False
     with b1:
         if st.button("🔄 Auto-Fetch & Sync", type="primary", use_container_width=True):
+            manual_sync_clicked = True
             st.cache_data.clear()
-            st.rerun()
     with b2:
         if st.button("☁️ Pull GH", use_container_width=True):
             pull_gh_clicked = True
@@ -619,12 +641,12 @@ with h2:
         )
         st.session_state["ledger_auto_5m_refresh"] = auto_5m_refresh
 
-    status_badge = "🟢 Market Open" if market_open else "🟡 Market Closed"
-    gh_badge = f"☁️ GitHub Permanent Save: ON ({gh_repo})" if gh_token_present else "⚠️ GitHub Token Missing"
-    timer_badge = "⏱️ 5m Auto-Check ON" if (auto_5m_refresh and market_open) else "⏸️ Timer Idle"
+    status_badge = "🟢 Market Open (Recording Active)" if market_open else "🟡 Market Closed (Auto-Record Paused)"
+    gh_badge = f"☁️ GH Save: ON ({gh_repo})" if gh_token_present else "⚠️ GH Token Missing"
+    timer_badge = "⏱️ 5m Timer ON" if (auto_5m_refresh and market_open) else "⏸️ Timer Idle"
     st.caption(f"{status_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}** • {gh_badge} • {timer_badge}")
 
-# Hands-free 5-minute browser auto-refresh while market is open
+# Hands-free 5-minute browser auto-refresh ONLY while market is open
 if auto_5m_refresh and market_open:
     components.html(
         """
@@ -652,6 +674,8 @@ with c1:
 with c2:
     auto_all_pages = st.checkbox("Auto-Record All Pages", value=bool(st.session_state.get("auto_record_all_pages", True)))
     st.session_state["auto_record_all_pages"] = auto_all_pages
+    only_mkt_hours = st.checkbox("Market Hours Only (9:15–15:30)", value=bool(st.session_state.get("only_market_hours_ledger", True)))
+    st.session_state["only_market_hours_ledger"] = only_mkt_hours
 with c3:
     auto_promote = st.checkbox("Auto-Add Pulled Setups to Ledger", value=bool(st.session_state.get("auto_promote_to_ledger", True)))
     st.session_state["auto_promote_to_ledger"] = auto_promote
@@ -673,16 +697,17 @@ if pull_gh_clicked or first_load_pull:
 
 tracker_df = _load_tracker_df()
 
-# BRIDGE: Promote all triggered stocks/options from pick_click_ledger, tracker_df & live_scanner_picks
+# BRIDGE: Promote setups (strictly filtered to market hours when enabled)
 promoted_count = 0
-if auto_promote:
+if auto_promote and (market_open or manual_sync_clicked or pull_gh_clicked):
     trades, promoted_count = _promote_all_sources_to_ledger(
         trades=trades,
         tracker_df=tracker_df,
         default_lots=default_lots,
+        only_market_hours=only_mkt_hours,
     )
 
-fetched_px_map = _fetch_safe_live_prices(trades, tracker_df) if (auto_fetch_px and trades) else {}
+fetched_px_map = _fetch_safe_live_prices(trades, tracker_df) if (auto_fetch_px and trades and (market_open or manual_sync_clicked)) else {}
 
 trades, eval_changed = evaluate_target_progress(
     trades=trades,
@@ -691,7 +716,7 @@ trades, eval_changed = evaluate_target_progress(
     fetched_prices=fetched_px_map,
 )
 if eval_changed or pull_gh_clicked or promoted_count > 0:
-    _save_ledger_trades(trades, f"Sync {promoted_count} new setups & evaluate T1/T2/SL targets")
+    _save_ledger_trades(trades, f"Sync {promoted_count} new market-hours setups & evaluate T1/T2/SL")
 
 ledger_df = _build_ledger_df(trades)
 
@@ -750,7 +775,7 @@ st.markdown("---")
 # ---------------------------------------------------------
 st.markdown("### 🧭 Page-by-Page Accuracy Scorecard (Triggered Stocks vs Target Reached)")
 if ledger_df.empty:
-    st.info("No triggered setups in the ledger yet. Open any scanner page to auto-capture its signals, or upload a past Excel file.")
+    st.info("No triggered setups in the ledger yet. Open any scanner page during market hours to auto-capture its signals, or upload a past Excel file.")
 else:
     sc_df = _rollup_table(ledger_df, "Page")
     sc_f1, sc_f2, sc_f3 = st.columns([2.2, 1.1, 1.1])
@@ -781,57 +806,128 @@ else:
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 4. MASTER CROSS-CHECK LEDGER (WITH EXCEL-STYLE FILTER DROPDOWNS)
+# 4. MASTER CROSS-CHECK LEDGER & EASY CLEANUP CONTROLS
 # ---------------------------------------------------------
 st.markdown("### 📋 Master Cross-Check Ledger")
 
-with st.expander("➕ Add Setup Manually to Ledger", expanded=False):
-    a1, a2, a3, a4, a5, a6, a7 = st.columns([1.4, 1.3, 0.9, 1.0, 1.0, 1.0, 1.0])
-    with a1:
-        add_page = st.text_input("Source Page", value="App_And_Profit_Analyser")
-    with a2:
-        add_sym = st.text_input("Symbol", value="NIFTY_ATM_CE")
-    with a3:
-        add_lots = st.number_input("Lots", min_value=1, max_value=100, value=default_lots, step=1)
-    with a4:
-        add_entry = st.number_input("Entry (₹)", min_value=0.05, max_value=100000.0, value=120.0, step=0.5)
-    with a5:
-        add_sl = st.number_input("SL (₹)", min_value=0.05, max_value=100000.0, value=96.0, step=0.5)
-    with a6:
-        add_t1 = st.number_input("T1 (₹)", min_value=0.05, max_value=100000.0, value=156.0, step=0.5)
-    with a7:
-        add_t2 = st.number_input("T2 (₹)", min_value=0.05, max_value=100000.0, value=198.0, step=0.5)
+act1, act2 = st.columns([1.0, 1.2])
+with act1:
+    with st.expander("➕ Add Setup Manually to Ledger", expanded=False):
+        a1, a2, a3 = st.columns([1.4, 1.3, 0.9])
+        with a1:
+            add_page = st.text_input("Source Page", value="App_And_Profit_Analyser")
+        with a2:
+            add_sym = st.text_input("Symbol", value="NIFTY_ATM_CE")
+        with a3:
+            add_lots = st.number_input("Lots", min_value=1, max_value=100, value=default_lots, step=1)
 
-    if st.button("💾 Append to Permanent Ledger"):
-        trades.append({
-            "trade_id": f"MAN_{_now_ist().strftime('%Y%m%d_%H%M%S')}_{add_sym}",
-            "recorded_at_ist": _now_ist().strftime("%Y-%m-%d %H:%M:%S"),
-            "bucket_ist": _now_ist().strftime("%Y-%m-%d %H:%M"),
-            "source_page": canonical_page_name(add_page.strip() or "App_And_Profit_Analyser"),
-            "symbol": add_sym.strip(),
-            "side": "BUY",
-            "qty": int(add_lots) * LOT_SIZE,
-            "entry": float(add_entry),
-            "sl": float(add_sl),
-            "t1": float(add_t1),
-            "t2": float(add_t2),
-            "last_observed_px": float(add_entry),
-            "max_seen_px": float(add_entry),
-            "min_seen_px": float(add_entry),
-            "t1_hit": False,
-            "t2_hit": False,
-            "sl_hit": False,
-            "target_status": "PENDING_TARGET",
-            "status": "AUTO_TRACKED",
-            "exit_price": None,
-            "notes": "Manual ledger entry",
-        })
-        _save_ledger_trades(trades, f"Append setup {add_sym}")
-        st.rerun()
+        a4, a5, a6, a7 = st.columns(4)
+        with a4:
+            add_entry = st.number_input("Entry (₹)", min_value=0.05, max_value=100000.0, value=120.0, step=0.5)
+        with a5:
+            add_sl = st.number_input("SL (₹)", min_value=0.05, max_value=100000.0, value=96.0, step=0.5)
+        with a6:
+            add_t1 = st.number_input("T1 (₹)", min_value=0.05, max_value=100000.0, value=156.0, step=0.5)
+        with a7:
+            add_t2 = st.number_input("T2 (₹)", min_value=0.05, max_value=100000.0, value=198.0, step=0.5)
+
+        if st.button("💾 Append to Permanent Ledger", use_container_width=True):
+            trades.append({
+                "trade_id": f"MAN_{_now_ist().strftime('%Y%m%d_%H%M%S')}_{add_sym}",
+                "recorded_at_ist": _now_ist().strftime("%Y-%m-%d %H:%M:%S"),
+                "bucket_ist": _now_ist().strftime("%Y-%m-%d %H:%M"),
+                "source_page": canonical_page_name(add_page.strip() or "App_And_Profit_Analyser"),
+                "symbol": add_sym.strip(),
+                "side": "BUY",
+                "qty": int(add_lots) * LOT_SIZE,
+                "entry": float(add_entry),
+                "sl": float(add_sl),
+                "t1": float(add_t1),
+                "t2": float(add_t2),
+                "last_observed_px": float(add_entry),
+                "max_seen_px": float(add_entry),
+                "min_seen_px": float(add_entry),
+                "t1_hit": False,
+                "t2_hit": False,
+                "sl_hit": False,
+                "target_status": "PENDING_TARGET",
+                "status": "AUTO_TRACKED",
+                "exit_price": None,
+                "notes": "Manual ledger entry",
+            })
+            _save_ledger_trades(trades, f"Append setup {add_sym}")
+            st.rerun()
+
+with act2:
+    after_hrs_count = int((~ledger_df["In_Mkt_Hrs"]).sum()) if not ledger_df.empty else 0
+    with st.expander(f"🧹 Clean / Remove Unwanted Rows ({after_hrs_count} After-Hours Detected)", expanded=(after_hrs_count > 0)):
+        st.caption(
+            "One-click cleanup for setups recorded outside NSE hours (before 9:15 AM / after 3:30 PM IST or weekends), "
+            "or bulk-remove by Date / Page, or tick checkboxes in the table below."
+        )
+        q1, q2 = st.columns(2)
+        with q1:
+            if st.button(
+                f"🗑️ Remove All After-Hours ({after_hrs_count})",
+                type="primary",
+                disabled=(after_hrs_count == 0 or ledger_df.empty),
+                use_container_width=True,
+            ):
+                keep_ids = set(ledger_df[ledger_df["In_Mkt_Hrs"]]["trade_id"].tolist())
+                before_n = len(trades)
+                trades = [t for t in trades if str(t.get("trade_id", "")) in keep_ids]
+                removed_n = before_n - len(trades)
+                _save_ledger_trades(trades, f"Clean {removed_n} after-hours/weekend rows")
+                st.success(f"Removed {removed_n} after-hours rows and synced to GitHub.")
+                st.rerun()
+
+        with q2:
+            if st.button(
+                "🗑️ Remove All PENDING (Unclosed) Rows",
+                disabled=ledger_df.empty,
+                use_container_width=True,
+            ):
+                before_n = len(trades)
+                trades = [
+                    t for t in trades
+                    if str(t.get("status", "")).upper() in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT")
+                ]
+                removed_n = before_n - len(trades)
+                _save_ledger_trades(trades, f"Remove {removed_n} pending rows")
+                st.success(f"Removed {removed_n} pending rows.")
+                st.rerun()
+
+        if not ledger_df.empty:
+            b_col1, b_col2 = st.columns(2)
+            with b_col1:
+                del_dates = st.multiselect(
+                    "Select Date(s) to Delete",
+                    options=sorted(ledger_df["Date"].unique().tolist(), reverse=True),
+                    placeholder="Pick dates...",
+                    key="clean_dates_sel",
+                )
+                if st.button("🗑️ Delete Selected Date(s)", disabled=(len(del_dates) == 0), use_container_width=True):
+                    drop_ids = set(ledger_df[ledger_df["Date"].isin(del_dates)]["trade_id"].tolist())
+                    trades = [t for t in trades if str(t.get("trade_id", "")) not in drop_ids]
+                    _save_ledger_trades(trades, f"Delete {len(drop_ids)} rows for dates {del_dates}")
+                    st.rerun()
+
+            with b_col2:
+                del_pages = st.multiselect(
+                    "Select Page(s) to Delete",
+                    options=sorted(ledger_df["Page"].unique().tolist()),
+                    placeholder="Pick pages...",
+                    key="clean_pages_sel",
+                )
+                if st.button("🗑️ Delete Selected Page(s)", disabled=(len(del_pages) == 0), use_container_width=True):
+                    drop_ids = set(ledger_df[ledger_df["Page"].isin(del_pages)]["trade_id"].tolist())
+                    trades = [t for t in trades if str(t.get("trade_id", "")) not in drop_ids]
+                    _save_ledger_trades(trades, f"Delete {len(drop_ids)} rows from pages {del_pages}")
+                    st.rerun()
 
 if not ledger_df.empty:
     # Filter Dropdown Bar for Master Ledger
-    lf1, lf2, lf3, lf4, lf5 = st.columns([1.5, 1.3, 1.5, 1.2, 1.2])
+    lf1, lf2, lf3, lf4, lf5, lf6 = st.columns([1.4, 1.2, 1.4, 1.1, 1.1, 1.1])
     with lf1:
         f_pages = st.multiselect(
             "Filter Page",
@@ -853,20 +949,28 @@ if not ledger_df.empty:
             "Filter Symbol",
             options=sorted(ledger_df["Symbol"].unique().tolist()),
             default=[],
-            placeholder="All Symbols (e.g. NIFTY_25900_CE)",
+            placeholder="All Symbols",
             key="led_f_sym",
         )
     with lf4:
+        f_sessions = st.multiselect(
+            "Session",
+            options=sorted(ledger_df["Session"].unique().tolist()),
+            default=[],
+            placeholder="All Sessions",
+            key="led_f_sess",
+        )
+    with lf5:
         f_outcomes = st.multiselect(
-            "Filter Target Outcome",
+            "Target Outcome",
             options=sorted(ledger_df["Target Outcome"].unique().tolist()),
             default=[],
             placeholder="All Outcomes",
             key="led_f_out",
         )
-    with lf5:
+    with lf6:
         f_statuses = st.multiselect(
-            "Filter Status",
+            "Status",
             options=sorted(ledger_df["Status"].unique().tolist()),
             default=[],
             placeholder="All Statuses",
@@ -880,6 +984,8 @@ if not ledger_df.empty:
         filtered_ledger = filtered_ledger[filtered_ledger["Date"].isin(f_dates)]
     if f_symbols:
         filtered_ledger = filtered_ledger[filtered_ledger["Symbol"].isin(f_symbols)]
+    if f_sessions:
+        filtered_ledger = filtered_ledger[filtered_ledger["Session"].isin(f_sessions)]
     if f_outcomes:
         filtered_ledger = filtered_ledger[filtered_ledger["Target Outcome"].isin(f_outcomes)]
     if f_statuses:
@@ -894,15 +1000,40 @@ if not ledger_df.empty:
     st.caption(
         f"Showing **{len(filtered_ledger)} of {len(ledger_df)}** rows • "
         f"T1 Hits: **{f_t1_hits}** • T2 Hits: **{f_t2_hits}** • SL Hits: **{f_sl_hits}** • "
-        f"Filtered Realized PnL: **₹{f_realized:+,.2f}**"
+        f"Filtered Realized PnL: **₹{f_realized:+,.2f}** • 💡 *Tick 'Remove?' on any row below to manually delete it.*"
     )
 
     cols_show = [
-        "#", "Time (IST)", "Date", "Week", "Month", "Page", "Symbol",
+        "#", "Time (IST)", "Session", "Date", "Page", "Symbol",
         "Entry", "SL", "T1", "T2", "Latest Px", "Target Outcome", "Status",
-        "Realized PnL (₹)", "Proj T1 PnL (₹)", "Proj T2 PnL (₹)", "Notes"
+        "Realized PnL (₹)", "Proj T1 PnL (₹)", "Notes"
     ]
-    st.dataframe(filtered_ledger[cols_show], use_container_width=True, hide_index=True)
+    editable_df = filtered_ledger[["trade_id"] + cols_show].copy()
+    editable_df.insert(1, "Remove?", False)
+
+    edited_df = st.data_editor(
+        editable_df,
+        column_config={
+            "trade_id": None,
+            "Remove?": st.column_config.CheckboxColumn("Remove?", help="Tick rows you want to delete", default=False),
+        },
+        disabled=cols_show,
+        use_container_width=True,
+        hide_index=True,
+        key="master_ledger_editor",
+    )
+
+    checked_to_remove = edited_df[edited_df["Remove?"]]["trade_id"].tolist()
+    if checked_to_remove:
+        if st.button(
+            f"🗑️ Delete {len(checked_to_remove)} Checked Row(s) & Save to GitHub",
+            type="primary",
+        ):
+            drop_set = set(checked_to_remove)
+            trades = [t for t in trades if str(t.get("trade_id", "")) not in drop_set]
+            _save_ledger_trades(trades, f"Manually removed {len(drop_set)} rows")
+            st.success(f"Removed {len(drop_set)} selected rows and synced to GitHub.")
+            st.rerun()
 
     o1, o2, o3, o4 = st.columns([2.3, 1.3, 1.2, 1.2])
     with o1:
@@ -1011,4 +1142,5 @@ with t_raw:
         st.caption(f"Showing **{len(raw_sorted)}** filtered tracker rows")
         st.dataframe(raw_sorted, use_container_width=True, hide_index=True)
 
-end_of_page_auto_record("App_And_Profit_Analyser")
+if market_open:
+    end_of_page_auto_record("App_And_Profit_Analyser")
