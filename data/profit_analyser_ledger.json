@@ -4946,5 +4946,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Prime Sniper | Move +2.28% | RVOL 2.45x | R:R 1.50x"
+  },
+  {
+    "trade_id": "PKL_20261215_0835_Bearish Top 2_TCS.NS",
+    "recorded_at_ist": "2026-12-15 08:35:24",
+    "bucket_ist": "2026-12-15 08:35",
+    "source_page": "Bearish Top 2",
+    "symbol": "TCS.NS",
+    "side": "SELL",
+    "qty": 65,
+    "entry": 2618.43,
+    "sl": 2639.38,
+    "t1": 2592.24,
+    "t2": 2576.53,
+    "last_observed_px": 2618.43,
+    "max_seen_px": 2618.43,
+    "min_seen_px": 2618.43,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "Bearish Top #1 | Alpha 4.13 | RVOL 2.82x"
   }
 ]
