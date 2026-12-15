@@ -425,3 +425,23 @@ def end_of_page_auto_record(
         combined = new_df
 
     combined.to_csv(TRACKER_CSV_PATH, index=False)
+
+
+def publish_page_picks(
+    page_name: str,
+    picks: list[dict[str, Any]] | None = None,
+    force: bool = False,
+    **kwargs: Any,
+) -> None:
+    """
+    Publishes a scanner page's picks into session_state and triggers
+    market-hours auto-recording to market_tracker_log.csv.
+    """
+    pg = canonical_page_name(page_name)
+    if "live_scanner_picks" not in st.session_state or not isinstance(st.session_state["live_scanner_picks"], dict):
+        st.session_state["live_scanner_picks"] = {}
+
+    if picks is not None:
+        st.session_state["live_scanner_picks"][pg] = list(picks)
+
+    end_of_page_auto_record(page_name=pg, picks=picks, force=force)
