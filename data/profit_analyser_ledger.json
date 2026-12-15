@@ -4969,5 +4969,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Bearish Top #1 | Alpha 4.13 | RVOL 2.82x"
+  },
+  {
+    "trade_id": "PKL_20261215_0835_CNBC Top 20 Momentum_SUNPHARMA.NS",
+    "recorded_at_ist": "2026-12-15 08:35:38",
+    "bucket_ist": "2026-12-15 08:35",
+    "source_page": "CNBC Top 20 Momentum",
+    "symbol": "SUNPHARMA.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 1991.0,
+    "sl": 1925.3,
+    "t1": 2060.68,
+    "t2": 2126.39,
+    "last_observed_px": 1991.0,
+    "max_seen_px": 1991.0,
+    "min_seen_px": 1991.0,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 2.49x | +3.32%"
   }
 ]
