@@ -60,7 +60,9 @@ def _save_sector_picks_to_ledger(
     i_week = f"{now_ist.isocalendar().year}-W{now_ist.isocalendar().week:02d}"
     bucket = now_ist.strftime("%Y-%m-%d %H:%M")
 
-    existing = pd.read_csv(ledger_file) if ledger_file.exists() else pd.DataFrame(columns=cols)
+    existing = (
+        pd.read_csv(ledger_file) if ledger_file.exists() else pd.DataFrame(columns=cols)
+    )
     seen = set(existing["pick_id"].dropna().astype(str)) if not existing.empty else set()
     new_rows = []
     for p in picks:
@@ -229,12 +231,28 @@ def fetch_drilldown_sector_data():
         all_tickers.extend(info["stocks"])
     all_tickers = sorted(list(set(all_tickers)))
 
-    raw = yf.download(
-        all_tickers, period="5d", interval="1d", group_by="ticker", progress=False
-    )
+    try:
+        raw = yf.download(
+            all_tickers,
+            period="5d",
+            interval="1d",
+            group_by="ticker",
+            auto_adjust=False,
+            progress=False,
+            threads=True,
+        )
+    except Exception:
+        return None, None, 0.0, "N/A"
+
     nifty_df = _extract_ticker_df(raw, "^NSEI").dropna(subset=["Close"])
     if len(nifty_df) < 2:
-        return None, None, 0.0
+        return None, None, 0.0, "N/A"
+
+    latest_bar_dt = nifty_df.index[-1]
+    try:
+        latest_bar_label = pd.Timestamp(latest_bar_dt).strftime("%Y-%m-%d")
+    except Exception:
+        latest_bar_label = str(latest_bar_dt)
 
     nifty_chg = (
         (float(nifty_df["Close"].iloc[-1]) - float(nifty_df["Close"].iloc[-2]))
@@ -263,8 +281,16 @@ def fetch_drilldown_sector_data():
             if s_prev == 0 or any(np.isnan(x) for x in [s_close, s_prev, s_high, s_low]):
                 continue
 
-            s_vol = float(df_s["Volume"].iloc[-1]) if "Volume" in df_s and pd.notna(df_s["Volume"].iloc[-1]) else 0.0
-            vol_history = df_s["Volume"].iloc[:-1].dropna() if "Volume" in df_s and len(df_s) > 2 else pd.Series(dtype=float)
+            s_vol = (
+                float(df_s["Volume"].iloc[-1])
+                if "Volume" in df_s and pd.notna(df_s["Volume"].iloc[-1])
+                else 0.0
+            )
+            vol_history = (
+                df_s["Volume"].iloc[:-1].dropna()
+                if "Volume" in df_s and len(df_s) > 2
+                else pd.Series(dtype=float)
+            )
             s_vol_avg = float(vol_history.mean()) if not vol_history.empty else s_vol
 
             s_chg = ((s_close - s_prev) / s_prev) * 100
@@ -317,13 +343,17 @@ def fetch_drilldown_sector_data():
             })
 
         # Prefer official index series if available; fallback to constituent basket average
-        df_idx = _extract_ticker_df(raw, info.get("index", "")).dropna(subset=["Close", "High", "Low"])
+        df_idx = _extract_ticker_df(raw, info.get("index", "")).dropna(
+            subset=["Close", "High", "Low"]
+        )
         if len(df_idx) >= 2:
             close_today = float(df_idx["Close"].iloc[-1])
             close_prev = float(df_idx["Close"].iloc[-2])
             high_today = float(df_idx["High"].iloc[-1])
             low_today = float(df_idx["Low"].iloc[-1])
-            if close_prev != 0 and not any(np.isnan(x) for x in [close_today, close_prev, high_today, low_today]):
+            if close_prev != 0 and not any(
+                np.isnan(x) for x in [close_today, close_prev, high_today, low_today]
+            ):
                 day_chg = ((close_today - close_prev) / close_prev) * 100
                 candle_range = high_today - low_today
                 close_pos = (
@@ -339,8 +369,16 @@ def fetch_drilldown_sector_data():
             if not sector_stock_chgs:
                 continue
             day_chg = float(np.mean(sector_stock_chgs))
-            close_pos = float(np.mean(sector_stock_close_pos)) if sector_stock_close_pos else 50.0
-            idx_ltp = round(float(np.mean(sector_stock_ltps)), 2) if sector_stock_ltps else 0.0
+            close_pos = (
+                float(np.mean(sector_stock_close_pos))
+                if sector_stock_close_pos
+                else 50.0
+            )
+            idx_ltp = (
+                round(float(np.mean(sector_stock_ltps)), 2)
+                if sector_stock_ltps
+                else 0.0
+            )
 
         rel_strength = day_chg - nifty_chg
         avg_sector_rvol = round(float(np.mean(sector_rvols)), 2) if sector_rvols else 1.0
@@ -371,7 +409,7 @@ def fetch_drilldown_sector_data():
         })
 
     if not sector_records or not stock_records:
-        return None, None, round(float(nifty_chg), 2)
+        return None, None, round(float(nifty_chg), 2), latest_bar_label
 
     df_sec = (
         pd.DataFrame(sector_records)
@@ -385,12 +423,17 @@ def fetch_drilldown_sector_data():
         .sort_values(by="Stock Score", ascending=False)
         .reset_index(drop=True)
     )
-    return df_sec, df_stk, round(float(nifty_chg), 2)
+    return df_sec, df_stk, round(float(nifty_chg), 2), latest_bar_label
 
 
-df_sectors, df_stocks, nifty_day_chg = fetch_drilldown_sector_data()
+df_sectors, df_stocks, nifty_day_chg, bar_date_label = fetch_drilldown_sector_data()
 
-if df_sectors is not None and not df_sectors.empty and df_stocks is not None and not df_stocks.empty:
+if (
+    df_sectors is not None
+    and not df_sectors.empty
+    and df_stocks is not None
+    and not df_stocks.empty
+):
     strict_sec_mode = sector_pick_mode.startswith("Strict")
 
     # ---------------------------------------------------------
@@ -399,8 +442,8 @@ if df_sectors is not None and not df_sectors.empty and df_stocks is not None and
     st.markdown("---")
     st.subheader("🔮 Top Sectors to Watch Next (Strength vs. Nifty)")
     st.caption(
-        f"Compares sector movement against Nifty 50 ({nifty_day_chg:+.2f}%), "
-        "where the price closed in the day's range, and trading volume."
+        f"Latest bar date: **{bar_date_label}** | Compares sector movement against Nifty 50 "
+        f"({nifty_day_chg:+.2f}%), where the price closed in the day's range, and trading volume."
     )
 
     top_2 = df_sectors.head(2)
@@ -441,19 +484,32 @@ if df_sectors is not None and not df_sectors.empty and df_stocks is not None and
     red_sec_pool = df_stocks[df_stocks["RS vs Nifty %"] < 0].copy()
 
     if strict_sec_mode:
-        g_strict = green_sec_pool[(green_sec_pool["RVOL"] >= 1.15) & (green_sec_pool["Close Strength %"] >= 55.0)]
+        g_strict = green_sec_pool[
+            (green_sec_pool["RVOL"] >= 1.15)
+            & (green_sec_pool["Close Strength %"] >= 55.0)
+        ]
         if not g_strict.empty:
             green_sec_pool = g_strict
-        r_strict = red_sec_pool[(red_sec_pool["RVOL"] >= 1.15) & (red_sec_pool["Close Strength %"] <= 45.0)]
+        r_strict = red_sec_pool[
+            (red_sec_pool["RVOL"] >= 1.15) & (red_sec_pool["Close Strength %"] <= 45.0)
+        ]
         if not r_strict.empty:
             red_sec_pool = r_strict
 
-    top2_sec_green = green_sec_pool.sort_values(
-        by=["Stock Score", "RS vs Nifty %"], ascending=[False, False]
-    ).head(2).reset_index(drop=True)
-    top2_sec_red = red_sec_pool.sort_values(
-        by=["Stock Score", "RS vs Nifty %"], ascending=[True, True]
-    ).head(2).reset_index(drop=True)
+    top2_sec_green = (
+        green_sec_pool.sort_values(
+            by=["Stock Score", "RS vs Nifty %"], ascending=[False, False]
+        )
+        .head(2)
+        .reset_index(drop=True)
+    )
+    top2_sec_red = (
+        red_sec_pool.sort_values(
+            by=["Stock Score", "RS vs Nifty %"], ascending=[True, True]
+        )
+        .head(2)
+        .reset_index(drop=True)
+    )
 
     sec_ledger_payload = []
     sg_col, sr_col = st.columns(2)
@@ -511,7 +567,9 @@ if df_sectors is not None and not df_sectors.empty and df_stocks is not None and
         saved_sec = _save_sector_picks_to_ledger(
             sec_ledger_payload, "Sector Rotation Top 2 Green & Red"
         )
-        st.success(f"Recorded {saved_sec} Sector Rotation Top 2 Green/Red pick(s) to history ledger.")
+        st.success(
+            f"Recorded {saved_sec} Sector Rotation Top 2 Green/Red pick(s) to history ledger."
+        )
 
     st.markdown("---")
 
@@ -566,9 +624,15 @@ if df_sectors is not None and not df_sectors.empty and df_stocks is not None and
                 values="BoxSize",
                 color="Day Change %",
                 custom_data=["ChangeLabel"],
-                color_continuous_scale=["#B71C1C", "#EF5350", "#263238", "#66BB6A", "#1B5E20"],
+                color_continuous_scale=[
+                    "#B71C1C",
+                    "#EF5350",
+                    "#263238",
+                    "#66BB6A",
+                    "#1B5E20",
+                ],
                 color_continuous_midpoint=0,
-                range_color=[-3.0, 3.0],
+                range_color=[-5.0, 5.0],
                 hover_data=["LTP", "RS vs Nifty %", "Close Strength %", "RVOL", "Stock Score"],
             )
             fig.update_traces(
@@ -584,7 +648,9 @@ if df_sectors is not None and not df_sectors.empty and df_stocks is not None and
             )
             st.plotly_chart(fig, use_container_width=True)
         else:
-            st.info(f"No stocks currently in {color_band}. Try 'All' or another range on the right.")
+            st.info(
+                f"No stocks currently in {color_band}. Try 'All' or another range on the right."
+            )
 
     st.markdown("---")
 
@@ -598,7 +664,15 @@ if df_sectors is not None and not df_sectors.empty and df_stocks is not None and
         index=0,
     )
 
-    clean_drop = ["Sector", "BoxSize", "ChangeLabel", "Ref_Entry", "Ref_SL", "Ref_T1", "Ref_T2"]
+    clean_drop = [
+        "Sector",
+        "BoxSize",
+        "ChangeLabel",
+        "Ref_Entry",
+        "Ref_SL",
+        "Ref_T1",
+        "Ref_T2",
+    ]
     sector_stocks_view = df_stocks[df_stocks["Sector"] == selected_sector].drop(
         columns=clean_drop
     )
@@ -656,11 +730,27 @@ if df_sectors is not None and not df_sectors.empty and df_stocks is not None and
             },
         )
 else:
-    st.warning("⚠️ Unable to fetch sectoral index data right now. Please click **Refresh Live Data**.")
-from utils.auto_end_recorder import end_of_page_auto_record
-end_of_page_auto_record("Sector_Rotation_Scanner")
-from utils.auto_end_recorder import publish_page_picks
+    st.warning(
+        "⚠️ Unable to fetch sectoral index data right now. Please click **Refresh Live Data**."
+    )
 
-# Pass your page's DataFrame or list of stock/setup dicts if available, or None
-_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
-publish_page_picks("02_Sector_Rotation_Scanner", _page_data)
+try:
+    from utils.auto_end_recorder import end_of_page_auto_record
+
+    end_of_page_auto_record("Sector_Rotation_Scanner")
+except Exception:
+    pass
+
+try:
+    from utils.auto_end_recorder import publish_page_picks
+
+    # Pass your page's DataFrame or list of stock/setup dicts if available, or None
+    _page_data = (
+        locals().get("picks_df")
+        or locals().get("top_df")
+        or locals().get("df")
+        or locals().get("picks")
+    )
+    publish_page_picks("02_Sector_Rotation_Scanner", _page_data)
+except Exception:
+    pass
