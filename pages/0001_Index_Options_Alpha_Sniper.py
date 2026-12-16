@@ -39,7 +39,6 @@ PAGE_KEY = "0001_Index_Options_Alpha_Sniper"
 ADVANCE_ALERT_POINTS = 40.0
 MIN_ROOM_TO_FENCE_PTS = 8.0
 MIN_CONVICTION_SCORE = 28
-HOLD_EXIT_SCORE = 15
 MIN_TREND_ADX = 15.0
 LOT_SIZE = 65
 AUTO_RECORD_SECONDS = 300
@@ -596,7 +595,7 @@ with head_col1:
 
 with head_col2:
     st.markdown("<br>", unsafe_allow_html=True)
-    r_col1, r_col2, r_col3 = st.columns([1.2, 1, 1])
+    r_col1, r_col2 = st.columns([1.2, 1])
     with r_col1:
         if st.button("🔄 Refresh Now", type="primary", use_container_width=True):
             st.cache_data.clear()
@@ -604,11 +603,6 @@ with head_col2:
             st.rerun()
     with r_col2:
         auto_refresh = st.toggle("Auto (60s)", value=False)
-    with r_col3:
-        if st.button("🔓 Reset Latch", use_container_width=True):
-            st.session_state["sniper_nifty_latch"] = None
-            st.toast("Signal latch cleared.", icon="🔓")
-            st.rerun()
     market_badge = "🟢 Market Open" if is_market_open else "🟡 Market Closed"
     st.caption(f"{market_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
 
@@ -642,12 +636,10 @@ with st.expander("📋 Paste Free Kite Web Option Chain Text (Ctrl+A → Ctrl+C 
     with p_col1:
         if st.button("✅ Apply Pasted Option Chain", use_container_width=True):
             st.session_state["pasted_kite_chain_text"] = pasted_chain_text
-            st.session_state["sniper_nifty_latch"] = None
             st.rerun()
     with p_col2:
         if st.button("🗑️ Clear Pasted Chain (Use Free NSE Auto-Sync)", use_container_width=True):
             st.session_state["pasted_kite_chain_text"] = ""
-            st.session_state["sniper_nifty_latch"] = None
             st.rerun()
 
 qty_map = {
@@ -981,7 +973,7 @@ def fetch_predictive_nifty_engine(
     }
 
 
-def resolve_latched_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dict[str, Any]:
+def evaluate_live_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dict[str, Any]:
     score = intel["Score"]
     above_vwap = intel["AboveVWAP"]
     below_vwap = intel["BelowVWAP"]
@@ -1007,37 +999,22 @@ def resolve_latched_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dic
     session_ok, session_msg = _evaluate_session_guardrail(
         datetime.now(IST_ZONE), intel["DTE"], adx_now=adx_now, abs_score=abs(score), bos_status=bos_status
     )
-    prev_latch = st.session_state.get("sniper_nifty_latch")
     skip_reason = ""
-    latched_note = ""
 
     htf_allows_ce = (htf_bias in ("BULLISH", "NEUTRAL")) or bullish_breakout
     htf_allows_pe = (htf_bias in ("BEARISH", "NEUTRAL")) or bearish_breakdown
 
     if not session_ok:
-        st.session_state["sniper_nifty_latch"] = None
         opt_type = "WAIT"
         skip_reason = session_msg
     elif adx_now < MIN_TREND_ADX and not (bullish_breakout or bearish_breakdown):
-        st.session_state["sniper_nifty_latch"] = None
         opt_type = "WAIT"
         skip_reason = f"Sideways Chop (ADX {adx_now:.1f} below {MIN_TREND_ADX:.0f} — wait for BOS)."
-    elif prev_latch and prev_latch.get("opt_type") == "CE" and not oc_ce_blocked and score >= HOLD_EXIT_SCORE and above_vwap and ce_momentum_alive and not bearish_breakdown:
-        opt_type = "CE"
-        rec_strike = prev_latch.get("strike", rec_strike)
-        latched_note = f" [LATCHED CE @ {rec_strike}]"
-    elif prev_latch and prev_latch.get("opt_type") == "PE" and not oc_pe_blocked and score <= -HOLD_EXIT_SCORE and below_vwap and pe_momentum_alive and not bullish_breakout:
-        opt_type = "PE"
-        rec_strike = prev_latch.get("strike", rec_strike)
-        latched_note = f" [LATCHED PE @ {rec_strike}]"
     elif score >= MIN_CONVICTION_SCORE and not oc_ce_blocked and above_vwap and ce_momentum_alive and htf_allows_ce and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "CE"
-        st.session_state["sniper_nifty_latch"] = {"opt_type": "CE", "strike": rec_strike}
     elif score <= -MIN_CONVICTION_SCORE and not oc_pe_blocked and below_vwap and pe_momentum_alive and htf_allows_pe and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "PE"
-        st.session_state["sniper_nifty_latch"] = {"opt_type": "PE", "strike": rec_strike}
     else:
-        st.session_state["sniper_nifty_latch"] = None
         opt_type = "WAIT"
         if oc_ce_blocked and score >= 0:
             skip_reason = oc_ce_blocked
@@ -1067,10 +1044,10 @@ def resolve_latched_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dic
         skip_reason = "Live NSE/Pasted chain offline—paste Kite Chain above or enable 'Allow Est. Prem. Sizing'."
 
     if opt_type == "CE":
-        simple_verdict = f"BUY CALL (CE){latched_note}"
+        simple_verdict = "BUY CALL (CE)"
         entry_prem = round(intel["LiveCEPrem"], 2)
     elif opt_type == "PE":
-        simple_verdict = f"BUY PUT (PE){latched_note}"
+        simple_verdict = "BUY PUT (PE)"
         entry_prem = round(intel["LivePEPrem"], 2)
     else:
         simple_verdict = "SKIP TRADE (GUARDRAIL)"
@@ -1099,7 +1076,7 @@ raw_intel = fetch_predictive_nifty_engine(
 if not raw_intel:
     st.error("⚠️ Could not load Nifty data right now. Click **Refresh Now** to try again.")
 else:
-    intel = resolve_latched_sniper_signal(raw_intel, allow_estimated_action)
+    intel = evaluate_live_sniper_signal(raw_intel, allow_estimated_action)
     is_skip_now = bool(intel["SkipReason"]) or intel["OptType"] == "WAIT"
 
     def _run_sniper_auto_record() -> None:
