@@ -35,6 +35,7 @@ IST_ZONE = ZoneInfo("Asia/Kolkata")
 LEDGER_JSON_PATH = Path("data/profit_analyser_ledger.json")
 LOT_SIZE = 65
 IGNORE_TOKENS = {"", "NONE", "NAN", "NULL", "WAIT", "SKIP", "NO_TRADE", "NEUTRAL"}
+CLOSED_STATUSES = {"T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "EOD_CLOSED"}
 
 
 def _now_ist() -> datetime:
@@ -91,17 +92,232 @@ def _extract_dt_tokens(ts_raw: str) -> tuple[str, str]:
     return date_part, time_part
 
 
+def _parse_ist_str(val: Any) -> pd.Timestamp:
+    if val is None or str(val).strip() == "":
+        return pd.NaT
+    clean_v = str(val).replace(" IST", "").strip()
+    ts = pd.to_datetime(clean_v, errors="coerce")
+    if pd.isna(ts):
+        return pd.NaT
+    return ts.tz_localize(IST_ZONE) if ts.tzinfo is None else ts.tz_convert(IST_ZONE)
+
+
 def _parse_trade_ist_dt(trade: dict[str, Any]) -> pd.Timestamp:
     for field in ("recorded_at_ist", "bucket_ist", "date", "timestamp"):
-        val = trade.get(field)
-        if val is not None and str(val).strip() != "":
-            clean_v = str(val).replace(" IST", "").strip()
-            ts = pd.to_datetime(clean_v, errors="coerce")
-            if pd.notna(ts):
-                if ts.tzinfo is None:
-                    return ts.tz_localize(IST_ZONE)
-                return ts.tz_convert(IST_ZONE)
+        ts = _parse_ist_str(trade.get(field))
+        if pd.notna(ts):
+            return ts
     return pd.NaT
+
+
+def _compute_hold_span(entry_dt: pd.Timestamp, clear_dt: pd.Timestamp) -> tuple[str, int]:
+    """Classifies whether a trade cleared Intraday (0d), Next Day (+1d), or Multi-Day/Weekly (+Nd)."""
+    if pd.isna(entry_dt) or pd.isna(clear_dt):
+        return "Unresolved", -1
+    days_diff = max((clear_dt.date() - entry_dt.date()).days, 0)
+    if days_diff == 0:
+        return "Same-Day (Intraday)", 0
+    if days_diff == 1:
+        return "Next-Day (+1d)", 1
+    if days_diff <= 7:
+        return f"Multi-Day (+{days_diff}d)", days_diff
+    return f"Weekly+ (+{days_diff}d)", days_diff
+
+
+def _reconcile_pending_trades(
+    trades: list[dict[str, Any]],
+    tracker_df: pd.DataFrame,
+    unhit_policy: str = "CLOSE_AT_EOD",
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """
+    Replays historical intraday/multi-day candles from each trade's entry timestamp to now.
+    - Resolves exact candle timestamp when T2, T1, or SL was breached (even across next day/week).
+    - Ensures zero rows remain stuck in 'PENDING' by either closing at latest/EOD price or
+      explicitly marking them 'CARRIED_FWD' for multi-day tracking.
+    """
+    now_dt = _now_ist()
+    now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    stats = {"cleared_t1": 0, "cleared_t2": 0, "cleared_sl": 0, "eod_closed": 0, "carried_fwd": 0}
+
+    # Map latest prices from tracker_df as fallback for options
+    tracker_px: dict[str, tuple[float, str]] = {}
+    if tracker_df is not None and not tracker_df.empty:
+        for _, r in tracker_df.iterrows():
+            sym = str(r.get("symbol") or r.get("Symbol") or "").strip().upper()
+            px = _safe_float(r.get("last_observed_px") or r.get("ltp") or r.get("entry"), 0.0)
+            ts_r = str(r.get("recorded_at_ist") or now_str).strip()
+            if sym and px > 0:
+                if _is_option_symbol(sym) and px > 5000:
+                    continue
+                tracker_px[sym] = (px, ts_r)
+
+    # Collect equity symbols needing historical candle replay
+    pending_indices = [
+        i for i, t in enumerate(trades)
+        if str(t.get("status", "OPEN")).upper() not in CLOSED_STATUSES
+        and str(t.get("status", "OPEN")).upper() != "SKIPPED"
+    ]
+    if not pending_indices:
+        return trades, stats
+
+    eq_syms = sorted({
+        str(trades[i].get("symbol", "")).strip().upper()
+        for i in pending_indices
+        if trades[i].get("symbol") and not _is_option_symbol(str(trades[i].get("symbol", "")))
+    })
+
+    hist_candles: dict[str, pd.DataFrame] = {}
+    if eq_syms:
+        # Determine earliest entry date to fetch enough intraday history (up to 60d of 15m bars)
+        earliest_dt = min(
+            (_parse_trade_ist_dt(trades[i]) for i in pending_indices),
+            default=pd.Timestamp(now_dt),
+        )
+        days_back = max((now_dt.date() - earliest_dt.date()).days + 2, 5) if pd.notna(earliest_dt) else 5
+        period_str = f"{min(days_back, 59)}d"
+        interval_str = "5m" if days_back <= 7 else "15m"
+
+        for sym in eq_syms:
+            yf_sym = sym if (sym.endswith(".NS") or sym.endswith(".BO") or sym.startswith("^")) else f"{sym}.NS"
+            try:
+                df_h = yf.download(yf_sym, period=period_str, interval=interval_str, progress=False)
+                if df_h is not None and not df_h.empty:
+                    if isinstance(df_h.columns, pd.MultiIndex):
+                        df_h.columns = df_h.columns.get_level_values(0)
+                    idx_tz = df_h.index.tz_localize(IST_ZONE) if df_h.index.tz is None else df_h.index.tz_convert(IST_ZONE)
+                    df_h = df_h.copy()
+                    df_h.index = idx_tz
+                    hist_candles[sym] = df_h
+            except Exception:
+                continue
+
+    for i in pending_indices:
+        t = trades[i]
+        sym = str(t.get("symbol", "")).strip().upper()
+        entry_dt = _parse_trade_ist_dt(t)
+        entry = _safe_float(t.get("entry"), 0.0)
+        sl = _safe_float(t.get("sl"), 0.0)
+        t1 = _safe_float(t.get("t1"), 0.0)
+        t2 = _safe_float(t.get("t2"), 0.0)
+        side = str(t.get("side", "BUY")).upper()
+        is_short = "SELL" in side or "SHORT" in side
+
+        resolved = False
+        candles = hist_candles.get(sym)
+        if candles is not None and not candles.empty and pd.notna(entry_dt):
+            sub = candles[candles.index >= entry_dt]
+            for bar_ts, bar in sub.iterrows():
+                hi = _safe_float(bar.get("High"), entry)
+                lo = _safe_float(bar.get("Low"), entry)
+                cl = _safe_float(bar.get("Close"), entry)
+                bar_str = bar_ts.strftime("%Y-%m-%d %H:%M:%S")
+
+                t["max_seen_px"] = max(_safe_float(t.get("max_seen_px"), entry), hi)
+                t["min_seen_px"] = min(_safe_float(t.get("min_seen_px"), entry), lo)
+                t["last_observed_px"] = round(cl, 2)
+
+                if not is_short:
+                    if sl > 0 and lo <= sl:
+                        t.update({
+                            "status": "SL_HIT", "sl_hit": True, "target_status": "SL_BREACHED",
+                            "exit_price": sl, "cleared_at_ist": bar_str,
+                        })
+                        stats["cleared_sl"] += 1
+                        resolved = True
+                        break
+                    if t2 > 0 and hi >= t2:
+                        t.update({
+                            "status": "T2_HIT", "t1_hit": True, "t2_hit": True,
+                            "target_status": "T2_TARGET_HIT", "exit_price": t2, "cleared_at_ist": bar_str,
+                        })
+                        stats["cleared_t2"] += 1
+                        resolved = True
+                        break
+                    if t1 > 0 and hi >= t1:
+                        t.update({
+                            "status": "T1_HIT", "t1_hit": True,
+                            "target_status": "T1_TARGET_HIT", "exit_price": t1, "cleared_at_ist": bar_str,
+                        })
+                        stats["cleared_t1"] += 1
+                        resolved = True
+                        break
+                else:
+                    if sl > 0 and hi >= sl:
+                        t.update({
+                            "status": "SL_HIT", "sl_hit": True, "target_status": "SL_BREACHED",
+                            "exit_price": sl, "cleared_at_ist": bar_str,
+                        })
+                        stats["cleared_sl"] += 1
+                        resolved = True
+                        break
+                    if t2 > 0 and lo <= t2:
+                        t.update({
+                            "status": "T2_HIT", "t1_hit": True, "t2_hit": True,
+                            "target_status": "T2_TARGET_HIT", "exit_price": t2, "cleared_at_ist": bar_str,
+                        })
+                        stats["cleared_t2"] += 1
+                        resolved = True
+                        break
+                    if t1 > 0 and lo <= t1:
+                        t.update({
+                            "status": "T1_HIT", "t1_hit": True,
+                            "target_status": "T1_TARGET_HIT", "exit_price": t1, "cleared_at_ist": bar_str,
+                        })
+                        stats["cleared_t1"] += 1
+                        resolved = True
+                        break
+
+        if resolved:
+            continue
+
+        # Fallback check for options or symbols without yfinance history using latest observed price
+        latest_px = _safe_float(t.get("last_observed_px"), entry)
+        latest_ts = now_str
+        if sym in tracker_px:
+            latest_px, latest_ts = tracker_px[sym]
+            t["last_observed_px"] = latest_px
+
+        if not is_short:
+            if sl > 0 and latest_px <= sl:
+                t.update({"status": "SL_HIT", "sl_hit": True, "target_status": "SL_BREACHED", "exit_price": sl, "cleared_at_ist": latest_ts})
+                stats["cleared_sl"] += 1
+                continue
+            if t2 > 0 and latest_px >= t2:
+                t.update({"status": "T2_HIT", "t1_hit": True, "t2_hit": True, "target_status": "T2_TARGET_HIT", "exit_price": t2, "cleared_at_ist": latest_ts})
+                stats["cleared_t2"] += 1
+                continue
+            if t1 > 0 and latest_px >= t1:
+                t.update({"status": "T1_HIT", "t1_hit": True, "target_status": "T1_TARGET_HIT", "exit_price": t1, "cleared_at_ist": latest_ts})
+                stats["cleared_t1"] += 1
+                continue
+        else:
+            if sl > 0 and latest_px >= sl:
+                t.update({"status": "SL_HIT", "sl_hit": True, "target_status": "SL_BREACHED", "exit_price": sl, "cleared_at_ist": latest_ts})
+                stats["cleared_sl"] += 1
+                continue
+            if t2 > 0 and latest_px <= t2:
+                t.update({"status": "T2_HIT", "t1_hit": True, "t2_hit": True, "target_status": "T2_TARGET_HIT", "exit_price": t2, "cleared_at_ist": latest_ts})
+                stats["cleared_t2"] += 1
+                continue
+            if t1 > 0 and latest_px <= t1:
+                t.update({"status": "T1_HIT", "t1_hit": True, "target_status": "T1_TARGET_HIT", "exit_price": t1, "cleared_at_ist": latest_ts})
+                stats["cleared_t1"] += 1
+                continue
+
+        # Neither T1/T2 nor SL hit yet -> Clear out of 'PENDING' based on chosen policy
+        if unhit_policy == "CARRY_FORWARD":
+            t["status"] = "CARRIED_FWD"
+            t["target_status"] = "CARRIED_TO_NEXT_SESSION"
+            stats["carried_fwd"] += 1
+        else:
+            close_px = latest_px if latest_px > 0 else entry
+            t["status"] = "EOD_CLOSED"
+            t["target_status"] = "EOD_UNHIT_CLOSED"
+            t["exit_price"] = close_px
+            t["cleared_at_ist"] = latest_ts
+            stats["eod_closed"] += 1
+
+    return trades, stats
 
 
 def _fetch_safe_live_prices(
@@ -125,7 +341,7 @@ def _fetch_safe_live_prices(
         for t in trades
         if t.get("symbol")
         and not _is_option_symbol(str(t.get("symbol", "")))
-        and str(t.get("status", "")).upper() in ("OPEN", "AUTO_TRACKED")
+        and str(t.get("status", "")).upper() in ("OPEN", "AUTO_TRACKED", "CARRIED_FWD")
     })
 
     if equity_syms:
@@ -160,7 +376,6 @@ def _promote_all_sources_to_ledger(
     candidates: list[dict[str, Any]] = []
     qty_default = max(int(default_lots), 1) * LOT_SIZE
 
-    # SOURCE 1: data_ledger/pick_click_ledger.csv
     pick_df = load_pick_click_ledger()
     if pick_df is not None and not pick_df.empty:
         for _, row in pick_df.iterrows():
@@ -202,10 +417,10 @@ def _promote_all_sources_to_ledger(
                 "target_status": "PENDING_TARGET",
                 "status": "AUTO_TRACKED",
                 "exit_price": None,
+                "cleared_at_ist": None,
                 "notes": str(row.get("notes") or f"Auto-captured from {pg}"),
             })
 
-    # SOURCE 2: market_tracker_log.csv
     if tracker_df is not None and not tracker_df.empty:
         for _, row in tracker_df.iterrows():
             sym = str(
@@ -260,10 +475,10 @@ def _promote_all_sources_to_ledger(
                 "target_status": "PENDING_TARGET",
                 "status": "AUTO_TRACKED",
                 "exit_price": None,
+                "cleared_at_ist": None,
                 "notes": str(row.get("notes") or row.get("reason") or f"Auto-captured from {pg}"),
             })
 
-    # SOURCE 3: live_scanner_picks in Streamlit session_state
     live_picks = st.session_state.get("live_scanner_picks", {})
     if isinstance(live_picks, dict):
         for page_key, items in live_picks.items():
@@ -318,6 +533,7 @@ def _promote_all_sources_to_ledger(
                     "target_status": "PENDING_TARGET",
                     "status": "AUTO_TRACKED",
                     "exit_price": None,
+                    "cleared_at_ist": None,
                     "notes": str(item.get("notes") or f"Live setup from {pg}"),
                 })
 
@@ -341,7 +557,7 @@ def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
     is_short = "SELL" in side or "SHORT" in side
     exit_px = trade.get("exit_price")
 
-    if status in ("OPEN", "AUTO_TRACKED", "SKIPPED"):
+    if status in ("OPEN", "AUTO_TRACKED", "CARRIED_FWD", "SKIPPED"):
         return 0.0
 
     px_used = _safe_float(exit_px, 0.0)
@@ -352,8 +568,8 @@ def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
             px_used = t1
         elif status == "T2_HIT":
             px_used = t2
-        elif status == "TIME_EXIT":
-            px_used = entry
+        elif status in ("TIME_EXIT", "EOD_CLOSED"):
+            px_used = _safe_float(trade.get("last_observed_px"), entry)
 
     if px_used <= 0:
         return 0.0
@@ -363,7 +579,7 @@ def _compute_trade_pnl_rs(trade: dict[str, Any]) -> float:
 
 def _compute_projected_t1_pnl_rs(trade: dict[str, Any]) -> float:
     status = str(trade.get("status", "OPEN")).upper()
-    if status in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT"):
+    if status in CLOSED_STATUSES:
         return _compute_trade_pnl_rs(trade)
     if status == "SKIPPED":
         return 0.0
@@ -380,7 +596,7 @@ def _compute_projected_t1_pnl_rs(trade: dict[str, Any]) -> float:
 
 def _compute_projected_t2_pnl_rs(trade: dict[str, Any]) -> float:
     status = str(trade.get("status", "OPEN")).upper()
-    if status in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT"):
+    if status in CLOSED_STATUSES:
         return _compute_trade_pnl_rs(trade)
     if status == "SKIPPED":
         return 0.0
@@ -405,7 +621,7 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
         proj_t1_rs = _compute_projected_t1_pnl_rs(t)
         proj_t2_rs = _compute_projected_t2_pnl_rs(t)
         status_u = str(t.get("status", "OPEN")).upper()
-        is_closed = status_u in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT")
+        is_closed = status_u in CLOSED_STATUSES
         t1_hit = bool(t.get("t1_hit", False)) or status_u in ("T1_HIT", "T2_HIT")
         t2_hit = bool(t.get("t2_hit", False)) or status_u == "T2_HIT"
         sl_hit = bool(t.get("sl_hit", False)) or status_u == "SL_HIT"
@@ -428,6 +644,29 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             ts_str = str(t.get("recorded_at_ist", ""))
             in_mkt_hrs = False
 
+        clear_dt = _parse_ist_str(t.get("cleared_at_ist"))
+        if pd.isna(clear_dt) and is_closed:
+            clear_dt = dt_ist
+
+        clear_ts_str = clear_dt.strftime("%Y-%m-%d %H:%M:%S") if pd.notna(clear_dt) else ("Active (Carried)" if status_u == "CARRIED_FWD" else "Open")
+        clear_date_str = clear_dt.strftime("%Y-%m-%d") if pd.notna(clear_dt) else ("CARRIED_FWD" if status_u == "CARRIED_FWD" else "OPEN")
+        hold_label, hold_days = _compute_hold_span(dt_ist, clear_dt)
+        if status_u == "CARRIED_FWD":
+            hold_label = "Carried Forward (Active)"
+
+        if t2_hit:
+            outcome_label = "T2_HIT"
+        elif t1_hit:
+            outcome_label = "T1_HIT"
+        elif sl_hit:
+            outcome_label = "SL_HIT"
+        elif status_u == "EOD_CLOSED":
+            outcome_label = "EOD_CLOSED (Unhit)"
+        elif status_u == "CARRIED_FWD":
+            outcome_label = "CARRIED_FWD"
+        else:
+            outcome_label = "PENDING"
+
         entry_val = _safe_float(t.get("entry"), 0.0)
         latest_val = _safe_float(t.get("last_observed_px") or t.get("exit_price") or entry_val, entry_val)
 
@@ -439,6 +678,10 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             "Session": "Market Hours" if in_mkt_hrs else "After-Hours",
             "In_Mkt_Hrs": in_mkt_hrs,
             "Date": date_str,
+            "Cleared At (IST)": clear_ts_str,
+            "Cleared Date": clear_date_str,
+            "Hold Duration": hold_label,
+            "Hold Days": hold_days,
             "Week": week_str,
             "Month": month_str,
             "Year": year_str,
@@ -454,7 +697,7 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             "T1_Hit": t1_hit,
             "T2_Hit": t2_hit,
             "SL_Hit": sl_hit,
-            "Target Outcome": "T2_HIT" if t2_hit else ("T1_HIT" if t1_hit else ("SL_HIT" if sl_hit else "PENDING")),
+            "Target Outcome": outcome_label,
             "Status": status_u,
             "Is_Closed": is_closed,
             "Is_Win": is_closed and pnl_rs > 0,
@@ -477,7 +720,8 @@ def _rollup_table(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
         t1_cnt = int(grp["T1_Hit"].sum())
         t2_cnt = int(grp["T2_Hit"].sum())
         sl_cnt = int(grp["SL_Hit"].sum())
-        pending_cnt = max(n - (t1_cnt + sl_cnt), 0)
+        eod_cnt = int((grp["Status"] == "EOD_CLOSED").sum())
+        open_cnt = int((~grp["Is_Closed"]).sum())
         closed_grp = grp[grp["Is_Closed"]]
         realized = round(float(closed_grp["Realized PnL (₹)"].sum()), 2) if not closed_grp.empty else 0.0
         proj_t1 = round(float(grp["Proj T1 PnL (₹)"].sum()), 2)
@@ -490,7 +734,8 @@ def _rollup_table(df: pd.DataFrame, group_col: str) -> pd.DataFrame:
             "T1 Accuracy": f"{t1_cnt}/{n} ({round((t1_cnt / n) * 100, 1) if n else 0.0}%)",
             "T2 Accuracy": f"{t2_cnt}/{n} ({round((t2_cnt / n) * 100, 1) if n else 0.0}%)",
             "SL Hit": f"{sl_cnt}/{n} ({round((sl_cnt / n) * 100, 1) if n else 0.0}%)",
-            "Pending": pending_cnt,
+            "EOD Unhit": eod_cnt,
+            "Open/Carried": open_cnt,
             "W / L": f"{wins_cnt}W / {losses_cnt}L",
             "Realized PnL (₹)": realized,
             "Proj T1 (₹)": proj_t1,
@@ -505,15 +750,17 @@ def _build_excel_bytes(ledger_df: pd.DataFrame, tracker_df: pd.DataFrame) -> byt
     with pd.ExcelWriter(buf, engine="openpyxl") as writer:
         if ledger_df.empty:
             pd.DataFrame(columns=[
-                "Date (IST)", "Time (IST)", "Session", "Week", "Month", "Source Page", "Symbol",
-                "Side", "Qty", "Entry (₹)", "Stop-Loss (₹)", "Target 1 (₹)", "Target 2 (₹)",
-                "Latest / Exit Px", "Status", "T1 Hit?", "T2 Hit?", "SL Hit?",
+                "Date (IST)", "Time (IST)", "Cleared At (IST)", "Hold Duration", "Session", "Week", "Month",
+                "Source Page", "Symbol", "Side", "Qty", "Entry (₹)", "Stop-Loss (₹)", "Target 1 (₹)", "Target 2 (₹)",
+                "Latest / Exit Px", "Target Outcome", "Status", "T1 Hit?", "T2 Hit?", "SL Hit?",
                 "Realized PnL (₹)", "Proj T1 PnL (₹)", "Proj T2 PnL (₹)", "Notes"
             ]).to_excel(writer, sheet_name="Master_Ledger", index=False)
         else:
             export_df = pd.DataFrame({
                 "Date (IST)": ledger_df["Date"],
                 "Time (IST)": ledger_df["Time Only"],
+                "Cleared At (IST)": ledger_df["Cleared At (IST)"],
+                "Hold Duration": ledger_df["Hold Duration"],
                 "Session": ledger_df["Session"],
                 "Week": ledger_df["Week"],
                 "Month": ledger_df["Month"],
@@ -526,6 +773,7 @@ def _build_excel_bytes(ledger_df: pd.DataFrame, tracker_df: pd.DataFrame) -> byt
                 "Target 1 (₹)": ledger_df["T1"],
                 "Target 2 (₹)": ledger_df["T2"],
                 "Latest / Exit Px": ledger_df["Latest Px"],
+                "Target Outcome": ledger_df["Target Outcome"],
                 "Status": ledger_df["Status"],
                 "T1 Hit?": ledger_df["T1_Hit"].astype(int),
                 "T2 Hit?": ledger_df["T2_Hit"].astype(int),
@@ -538,6 +786,7 @@ def _build_excel_bytes(ledger_df: pd.DataFrame, tracker_df: pd.DataFrame) -> byt
             export_df.to_excel(writer, sheet_name="Master_Ledger", index=False)
             _rollup_table(ledger_df, "Page").to_excel(writer, sheet_name="Page_Accuracy_Summary", index=False)
             _rollup_table(ledger_df, "Date").to_excel(writer, sheet_name="Daily_Rollup", index=False)
+            _rollup_table(ledger_df, "Hold Duration").to_excel(writer, sheet_name="Intraday_vs_CarryFwd", index=False)
             _rollup_table(ledger_df, "Month").to_excel(writer, sheet_name="Monthly_Rollup", index=False)
 
         if not tracker_df.empty:
@@ -573,6 +822,7 @@ def _import_uploaded_file(uploaded_file: Any) -> list[dict[str, Any]]:
         t2 = _safe_float(r.get("Target 2 (₹)") or r.get("T2") or r.get("t2"), 0.0)
         latest_px = _safe_float(r.get("Latest / Exit Px") or r.get("Latest Px"), entry)
         status = str(r.get("Status") or "AUTO_TRACKED").upper()
+        cleared_at = str(r.get("Cleared At (IST)") or "").strip()
         imported.append({
             "trade_id": f"IMP_{date_tag}_{time_tag}_{pg}_{sym}_{idx}",
             "recorded_at_ist": ts_full,
@@ -593,7 +843,8 @@ def _import_uploaded_file(uploaded_file: Any) -> list[dict[str, Any]]:
             "sl_hit": status == "SL_HIT",
             "target_status": "T2_TARGET_HIT" if status == "T2_HIT" else ("T1_TARGET_HIT" if status == "T1_HIT" else ("SL_BREACHED" if status == "SL_HIT" else "PENDING_TARGET")),
             "status": status,
-            "exit_price": latest_px if status in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT") else None,
+            "exit_price": latest_px if status in CLOSED_STATUSES else None,
+            "cleared_at_ist": cleared_at if cleared_at not in ("", "Open", "Active (Carried)") else None,
             "notes": str(r.get("Notes") or "Restored from Excel/CSV"),
         })
     return imported
@@ -607,33 +858,38 @@ today_ist_str = now_ist.strftime("%Y-%m-%d")
 market_open = _is_market_open_ist(now_ist)
 gh_token_present, gh_repo, gh_branch, _ = _gh_config()
 
-h1, h2 = st.columns([2.6, 1.8])
+h1, h2 = st.columns([2.3, 2.1])
 with h1:
     st.title("📒 Permanent Cross-Check Ledger & Target Accuracy")
     st.markdown(
-        "Automatically captures **market-hours setups (9:15 AM – 3:30 PM IST)** across all pages, tracks **T1 / T2 / SL** outcomes, "
-        "and lets you **clean or keep rows anytime** via GitHub Sync + Daily Excel backup."
+        "Automatically captures **market-hours setups (9:15 AM – 3:30 PM IST)** across all pages, replays candles to see **when T1 / T2 / SL cleared** (Intraday vs. Next-Day/Weekly), "
+        "and lets you **close or carry forward pending rows in one click**."
     )
 
 with h2:
     st.markdown("<br>", unsafe_allow_html=True)
-    b1, b2, b3, b4 = st.columns([1.2, 0.9, 0.9, 1.0])
+    b1, b2, b3, b4, b5 = st.columns([1.2, 1.3, 0.85, 0.85, 0.9])
     pull_gh_clicked = False
     manual_sync_clicked = False
+    reconcile_clicked = False
     with b1:
         if st.button("🔄 Auto-Fetch & Sync", type="primary", use_container_width=True):
             manual_sync_clicked = True
             st.cache_data.clear()
     with b2:
+        if st.button("⚡ Reconcile Pending", use_container_width=True, help="Replays historical candles to check if T1/T2/SL hit intraday or over subsequent days, and clears all PENDING statuses."):
+            reconcile_clicked = True
+            st.cache_data.clear()
+    with b3:
         if st.button("☁️ Pull GH", use_container_width=True):
             pull_gh_clicked = True
-    with b3:
+    with b4:
         sync_gh_toggle = st.toggle(
             "GH Sync",
             value=bool(st.session_state.get("auto_sync_github_ledger", bool(gh_token_present))),
         )
         st.session_state["auto_sync_github_ledger"] = sync_gh_toggle
-    with b4:
+    with b5:
         auto_5m_refresh = st.toggle(
             "Auto (5m)",
             value=bool(st.session_state.get("ledger_auto_5m_refresh", True)),
@@ -671,6 +927,12 @@ st.markdown("---")
 c1, c2, c3, c4 = st.columns([1.2, 1.3, 1.4, 1.5])
 with c1:
     default_lots = st.selectbox(f"📦 Default Lots (1 Lot = {LOT_SIZE})", [1, 2, 4, 8], index=0)
+    unhit_mode = st.selectbox(
+        "⚡ Unhit Pending Policy",
+        ["Close at EOD / Latest Px", "Carry Forward to Next Day/Week"],
+        index=0,
+        help="When clicking 'Reconcile Pending': either close unhit trades at EOD/latest price or mark them CARRIED_FWD so they keep tracking next day/week.",
+    )
 with c2:
     auto_all_pages = st.checkbox("Auto-Record All Pages", value=bool(st.session_state.get("auto_record_all_pages", True)))
     st.session_state["auto_record_all_pages"] = auto_all_pages
@@ -699,13 +961,24 @@ tracker_df = _load_tracker_df()
 
 # BRIDGE: Promote setups (strictly filtered to market hours when enabled)
 promoted_count = 0
-if auto_promote and (market_open or manual_sync_clicked or pull_gh_clicked):
+if auto_promote and (market_open or manual_sync_clicked or pull_gh_clicked or reconcile_clicked):
     trades, promoted_count = _promote_all_sources_to_ledger(
         trades=trades,
         tracker_df=tracker_df,
         default_lots=default_lots,
         only_market_hours=only_mkt_hours,
     )
+
+# Handle 1-click Reconcile & Close Pending
+reconcile_summary = None
+if reconcile_clicked and trades:
+    policy_code = "CARRY_FORWARD" if "Carry" in unhit_mode else "CLOSE_AT_EOD"
+    trades, reconcile_summary = _reconcile_pending_trades(
+        trades=trades,
+        tracker_df=tracker_df,
+        unhit_policy=policy_code,
+    )
+    _save_ledger_trades(trades, f"Reconcile pending trades ({policy_code})")
 
 fetched_px_map = _fetch_safe_live_prices(trades, tracker_df) if (auto_fetch_px and trades and (market_open or manual_sync_clicked)) else {}
 
@@ -717,6 +990,14 @@ trades, eval_changed = evaluate_target_progress(
 )
 if eval_changed or pull_gh_clicked or promoted_count > 0:
     _save_ledger_trades(trades, f"Sync {promoted_count} new market-hours setups & evaluate T1/T2/SL")
+
+if reconcile_summary is not None:
+    st.success(
+        f"✅ Reconciled Pending Rows: **{reconcile_summary['cleared_t2']} T2 Hits**, "
+        f"**{reconcile_summary['cleared_t1']} T1 Hits**, **{reconcile_summary['cleared_sl']} SL Hits**, "
+        f"**{reconcile_summary['eod_closed']} Closed at EOD/Latest Px**, "
+        f"**{reconcile_summary['carried_fwd']} Carried Forward**."
+    )
 
 ledger_df = _build_ledger_df(trades)
 
@@ -749,7 +1030,8 @@ total_projected = len(ledger_df)
 t1_hits = int(ledger_df["T1_Hit"].sum()) if not ledger_df.empty else 0
 t2_hits = int(ledger_df["T2_Hit"].sum()) if not ledger_df.empty else 0
 sl_hits = int(ledger_df["SL_Hit"].sum()) if not ledger_df.empty else 0
-pending_cnt = max(total_projected - (t1_hits + sl_hits), 0)
+eod_closed_cnt = int((ledger_df["Status"] == "EOD_CLOSED").sum()) if not ledger_df.empty else 0
+pending_cnt = int((~ledger_df["Is_Closed"]).sum()) if not ledger_df.empty else 0
 
 t1_rate = round((t1_hits / total_projected) * 100.0, 1) if total_projected else 0.0
 t2_rate = round((t2_hits / total_projected) * 100.0, 1) if total_projected else 0.0
@@ -761,10 +1043,10 @@ proj_t1_total = round(float(ledger_df["Proj T1 PnL (₹)"].sum()), 2) if not led
 proj_t2_total = round(float(ledger_df["Proj T2 PnL (₹)"].sum()), 2) if not ledger_df.empty else 0.0
 
 m1, m2, m3, m4, m5, m6 = st.columns(6)
-m1.metric("Triggered Setups", f"{total_projected}", f"Pending: {pending_cnt}")
+m1.metric("Triggered Setups", f"{total_projected}", f"Open/Carried: {pending_cnt}")
 m2.metric("Target 1 (T1) Hits", f"{t1_hits} ({t1_rate:.1f}%)", f"Proj T1: ₹{proj_t1_total:+,.0f}")
 m3.metric("Target 2 (T2) Hits", f"{t2_hits} ({t2_rate:.1f}%)", f"Proj T2: ₹{proj_t2_total:+,.0f}")
-m4.metric("Stop-Loss (SL) Hits", f"{sl_hits} ({sl_rate:.1f}%)", "Risk Breached")
+m4.metric("Stop-Loss (SL) Hits", f"{sl_hits} ({sl_rate:.1f}%)", f"EOD Unhit: {eod_closed_cnt}")
 m5.metric("Realized PnL (₹)", f"₹{realized_total:+,.0f}", f"Closed: {len(closed_df)}")
 m6.metric("Tracker Log Rows", f"{len(tracker_df)}", f"Auto-Fetched: {len(fetched_px_map)} px")
 
@@ -853,6 +1135,7 @@ with act1:
                 "target_status": "PENDING_TARGET",
                 "status": "AUTO_TRACKED",
                 "exit_price": None,
+                "cleared_at_ist": None,
                 "notes": "Manual ledger entry",
             })
             _save_ledger_trades(trades, f"Append setup {add_sym}")
@@ -883,18 +1166,18 @@ with act2:
 
         with q2:
             if st.button(
-                "🗑️ Remove All PENDING (Unclosed) Rows",
+                "🗑️ Remove All Unclosed Rows",
                 disabled=ledger_df.empty,
                 use_container_width=True,
             ):
                 before_n = len(trades)
                 trades = [
                     t for t in trades
-                    if str(t.get("status", "")).upper() in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT")
+                    if str(t.get("status", "")).upper() in CLOSED_STATUSES
                 ]
                 removed_n = before_n - len(trades)
-                _save_ledger_trades(trades, f"Remove {removed_n} pending rows")
-                st.success(f"Removed {removed_n} pending rows.")
+                _save_ledger_trades(trades, f"Remove {removed_n} unclosed rows")
+                st.success(f"Removed {removed_n} unclosed rows.")
                 st.rerun()
 
         if not ledger_df.empty:
@@ -927,7 +1210,7 @@ with act2:
 
 if not ledger_df.empty:
     # Filter Dropdown Bar for Master Ledger
-    lf1, lf2, lf3, lf4, lf5, lf6 = st.columns([1.4, 1.2, 1.4, 1.1, 1.1, 1.1])
+    lf1, lf2, lf3, lf4, lf5, lf6 = st.columns([1.3, 1.1, 1.3, 1.2, 1.2, 1.1])
     with lf1:
         f_pages = st.multiselect(
             "Filter Page",
@@ -953,12 +1236,12 @@ if not ledger_df.empty:
             key="led_f_sym",
         )
     with lf4:
-        f_sessions = st.multiselect(
-            "Session",
-            options=sorted(ledger_df["Session"].unique().tolist()),
+        f_holds = st.multiselect(
+            "Hold Duration",
+            options=sorted(ledger_df["Hold Duration"].unique().tolist()),
             default=[],
-            placeholder="All Sessions",
-            key="led_f_sess",
+            placeholder="Intraday / Multi-Day",
+            key="led_f_hold",
         )
     with lf5:
         f_outcomes = st.multiselect(
@@ -984,8 +1267,8 @@ if not ledger_df.empty:
         filtered_ledger = filtered_ledger[filtered_ledger["Date"].isin(f_dates)]
     if f_symbols:
         filtered_ledger = filtered_ledger[filtered_ledger["Symbol"].isin(f_symbols)]
-    if f_sessions:
-        filtered_ledger = filtered_ledger[filtered_ledger["Session"].isin(f_sessions)]
+    if f_holds:
+        filtered_ledger = filtered_ledger[filtered_ledger["Hold Duration"].isin(f_holds)]
     if f_outcomes:
         filtered_ledger = filtered_ledger[filtered_ledger["Target Outcome"].isin(f_outcomes)]
     if f_statuses:
@@ -1004,7 +1287,7 @@ if not ledger_df.empty:
     )
 
     cols_show = [
-        "#", "Time (IST)", "Session", "Date", "Page", "Symbol",
+        "#", "Time (IST)", "Cleared At (IST)", "Hold Duration", "Date", "Page", "Symbol",
         "Entry", "SL", "T1", "T2", "Latest Px", "Target Outcome", "Status",
         "Realized PnL (₹)", "Proj T1 PnL (₹)", "Notes"
     ]
@@ -1043,7 +1326,7 @@ if not ledger_df.empty:
         }
         pick_i = st.selectbox("Select Ledger Row to Override Outcome", options=list(idx_map.keys()), format_func=lambda i: idx_map[i], key="ov_i")
     with o2:
-        ov_status = st.selectbox("Status", ["AUTO_TRACKED", "OPEN", "T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED"], key="ov_st")
+        ov_status = st.selectbox("Status", ["AUTO_TRACKED", "CARRIED_FWD", "T1_HIT", "T2_HIT", "SL_HIT", "EOD_CLOSED", "TIME_EXIT", "SKIPPED"], key="ov_st")
     with o3:
         ov_px = st.number_input("Exit Price (₹)", min_value=0.0, max_value=100000.0, value=_safe_float(trades[pick_i].get("exit_price"), 0.0), step=0.05, key="ov_px")
     with o4:
@@ -1051,6 +1334,8 @@ if not ledger_df.empty:
         if st.button("Update Row", use_container_width=True):
             trades[pick_i]["status"] = ov_status
             trades[pick_i]["exit_price"] = ov_px if ov_px > 0 else None
+            if ov_status in CLOSED_STATUSES and not trades[pick_i].get("cleared_at_ist"):
+                trades[pick_i]["cleared_at_ist"] = _now_ist().strftime("%Y-%m-%d %H:%M:%S")
             if ov_status == "T1_HIT":
                 trades[pick_i]["t1_hit"] = True
                 trades[pick_i]["target_status"] = "T1_TARGET_HIT"
@@ -1075,10 +1360,14 @@ if not ledger_df.empty:
 st.markdown("---")
 
 # ---------------------------------------------------------
-# 5. DATE / WEEK / MONTH / YEAR ROLLUPS & RAW TRACKER LOG
+# 5. DATE / WEEK / MONTH / YEAR ROLLUPS & CLEARANCE ANALYSIS
 # ---------------------------------------------------------
-st.markdown("### 📅 Period Rollups (Day / Week / Month / Year) & Raw Tracker Log")
-t_roll, t_raw = st.tabs(["📊 Day / Week / Month / Year Rollups", "📡 Raw market_tracker_log.csv"])
+st.markdown("### 📅 Period Rollups (Day / Week / Month / Year) & Intraday vs. Carry-Forward Analysis")
+t_roll, t_hold, t_raw = st.tabs([
+    "📊 Day / Week / Month / Year Rollups",
+    "⏱️ Intraday vs. Next-Day / Weekly Clearance",
+    "📡 Raw market_tracker_log.csv",
+])
 
 with t_roll:
     if ledger_df.empty:
@@ -1086,7 +1375,7 @@ with t_roll:
     else:
         r1, r2 = st.columns(2)
         with r1:
-            st.markdown("#### Daily Rollup")
+            st.markdown("#### Daily Rollup (By Entry Date)")
             st.dataframe(_rollup_table(ledger_df, "Date"), use_container_width=True, hide_index=True)
             st.markdown("#### Monthly Rollup")
             st.dataframe(_rollup_table(ledger_df, "Month"), use_container_width=True, hide_index=True)
@@ -1095,6 +1384,18 @@ with t_roll:
             st.dataframe(_rollup_table(ledger_df, "Week"), use_container_width=True, hide_index=True)
             st.markdown("#### Yearly Rollup")
             st.dataframe(_rollup_table(ledger_df, "Year"), use_container_width=True, hide_index=True)
+
+with t_hold:
+    if ledger_df.empty:
+        st.info("No setups to analyze yet. Click '⚡ Reconcile Pending' to replay historical candles and populate clearance durations.")
+    else:
+        h_col1, h_col2 = st.columns(2)
+        with h_col1:
+            st.markdown("#### Accuracy by Hold Duration (Same-Day vs. Next-Day vs. Weekly)")
+            st.dataframe(_rollup_table(ledger_df, "Hold Duration"), use_container_width=True, hide_index=True)
+        with h_col2:
+            st.markdown("#### Daily Rollup (By Actual Cleared Date)")
+            st.dataframe(_rollup_table(ledger_df, "Cleared Date"), use_container_width=True, hide_index=True)
 
 with t_raw:
     if tracker_df.empty:
