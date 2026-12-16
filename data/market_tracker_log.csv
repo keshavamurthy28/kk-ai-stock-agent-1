@@ -1,4 +1,4 @@
-recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verdict,strike,opt_type,entry,sl,t1,t2,source
+recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verdict,strike,opt_type,entry,sl,t1,t2,trigger_status
 2026-12-09 22:13:25,2026-12-09 22:10,0001_Index_Options_Alpha_Sniper,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
 2026-12-09 22:13:25,2026-12-09 22:10,0002_Index,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
 2026-12-09 22:52:59,2026-12-09 22:50,0001_Index_Options_Alpha_Sniper,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
@@ -651,10 +651,7 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-15 15:17:54,2026-12-15 15:15,0002_Index,Index & Options,NIFTY_25950_WAIT,25925.3,-0.02,0.85,25900.0,SKIP TRADE (Score +2 needs ±28 confirmed strength (US Red (S&P -1.15%))),25950.0,WAIT,188.68,150.94,265.6,305.44,
 2026-12-15 15:20:12,2026-12-15 15:20,0002_Index,Index & Options,NIFTY_25950_WAIT,25930.15,-0.01,0.85,25900.0,SKIP TRADE (Score +2 needs ±28 confirmed strength (US Red (S&P -1.15%))),25950.0,WAIT,185.81,148.65,262.73,302.14,
 2026-12-15 15:22:24,2026-12-15 15:20,0002_Index,Index & Options,NIFTY_25950_CE,25932.1,0.0,0.85,25900.0,CONFIRMED BUY CALL (CE),25950.0,CE,194.55,155.64,271.47,312.19,
-2026-12-16 09:15:28,2026-12-16 09:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25800_WAIT,25823.15,-0.42,0.86,25800.0,SKIP TRADE (GUARDRAIL),25800.0,WAIT,167.31,133.85,217.5,276.06,
-2026-12-16 09:16:32,2026-12-16 09:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25855.3,-0.29,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850.0,WAIT,174.44,139.55,226.77,287.83,
-2026-12-16 09:16:41,2026-12-16 09:15,0002_Index,Index & Options,NIFTY_25950_CE,25939.25,0.07,0.85,25900.0,SKIP TRADE (Outside market hours (09:15–15:30 IST).),25950.0,CE,207.15,165.72,284.07,326.68,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-16 09:17:44,2026-12-16 09:15,0002_Index,Index & Options,NIFTY_25850_WAIT,25845.6,-0.33,0.85,25800.0,SKIP TRADE (Bearish score but spot is above VWAP • Opening 5-min noise window (09:15–09:20 IST).),25850.0,WAIT,178.93,143.14,255.85,294.23,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-16 09:18:03,2026-12-16 09:15,0002_Index,Index & Options,NIFTY_25850_PE,25832.7,-0.38,0.85,25800.0,SKIP TRADE (Opening 5-min noise window (09:15–09:20 IST).),25850.0,PE,186.07,148.86,262.99,302.44,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-16 09:20:10,2026-12-16 09:20,0002_Index,Index & Options,NIFTY_25850_PE,25822.25,-0.42,0.85,25800.0,CONFIRMED BUY PUT (PE) [LATCHED PE @ 25850],25850.0,PE,180.38,144.3,257.3,295.89,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-16 09:20:47,2026-12-16 09:20,0002_Index,Index & Options,NIFTY_25850_WAIT,25837.35,-0.36,0.85,25800.0,SKIP TRADE (Bearish score but spot is above VWAP),25850.0,WAIT,183.44,146.75,260.36,299.41,Standard BS Reference (Paste Kite Chain above for live OI)
+2026-12-16 09:15:28,2026-12-16 09:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25800_WAIT,25823.15,-0.42,0.86,25800.0,SKIP TRADE (GUARDRAIL),25800.0,WAIT,167.31,133.85,217.5,276.06,Clear Runway — 178 pts to ceiling | 75 pts to floor
+2026-12-16 09:16:32,2026-12-16 09:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25855.3,-0.29,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850.0,WAIT,174.44,139.55,226.77,287.83,"Near Upside Ceiling (21 pts below ₹25,876)"
+2026-12-16 09:20:42,2026-12-16 09:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25842.3,-0.34,0.86,25800.0,SKIP TRADE (GUARDRAIL),25850.0,WAIT,195.0,156.0,253.5,321.75,"Near Upside Ceiling (38 pts below ₹25,880)"
+2026-12-16 09:24:53,2026-12-16 09:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_PE,25827.05,-0.4,0.86,25800.0,BUY PUT (PE),25850.0,PE,202.42,161.94,263.15,333.99,"Near Downside Floor (36 pts above ₹25,791)"
