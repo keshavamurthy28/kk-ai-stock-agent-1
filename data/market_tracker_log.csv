@@ -652,3 +652,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-15 15:20:12,2026-12-15 15:20,0002_Index,Index & Options,NIFTY_25950_WAIT,25930.15,-0.01,0.85,25900.0,SKIP TRADE (Score +2 needs ±28 confirmed strength (US Red (S&P -1.15%))),25950.0,WAIT,185.81,148.65,262.73,302.14,
 2026-12-15 15:22:24,2026-12-15 15:20,0002_Index,Index & Options,NIFTY_25950_CE,25932.1,0.0,0.85,25900.0,CONFIRMED BUY CALL (CE),25950.0,CE,194.55,155.64,271.47,312.19,
 2026-12-16 09:15:28,2026-12-16 09:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25800_WAIT,25823.15,-0.42,0.86,25800.0,SKIP TRADE (GUARDRAIL),25800.0,WAIT,167.31,133.85,217.5,276.06,Clear Runway — 178 pts to ceiling | 75 pts to floor
+2026-12-16 09:16:32,2026-12-16 09:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25850_WAIT,25855.3,-0.29,0.86,25900.0,SKIP TRADE (GUARDRAIL),25850.0,WAIT,174.44,139.55,226.77,287.83,"Near Upside Ceiling (21 pts below ₹25,876)"
