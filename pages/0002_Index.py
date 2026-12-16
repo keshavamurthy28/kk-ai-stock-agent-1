@@ -39,7 +39,6 @@ PAGE_KEY = "0002_Index"
 ADVANCE_ALERT_POINTS = 40.0
 MIN_ROOM_TO_FENCE_PTS = 8.0
 MIN_CONVICTION_SCORE = 28
-HOLD_EXIT_SCORE = 15
 MIN_TREND_ADX = 15.0
 LOT_SIZE = 65
 AUTO_RECORD_SECONDS = 300
@@ -541,17 +540,17 @@ with st.sidebar:
     log_to_pa = st.toggle("Push to Profit Analyser", value=True)
     force_outside = st.checkbox("Test recording outside market hours", value=False)
 
-head_col1, head_col2 = st.columns([2.6, 1.6])
+head_col1, head_col2 = st.columns([2.7, 1.5])
 with head_col1:
     st.title("⚡ Nifty Options Top Action, Greeks & Expiry Guide")
     st.markdown(
         "Expert **SMC BOS/FVG + Intraday VWAP/EMA + Global Macro + Live OI Guardrail** NIFTY 50 options guide "
-        "with **free NSE sync / Kite Web copy-paste**, **Delta/Theta sizing**, and **auto-release on bounces**."
+        "with **free NSE sync / Kite Web copy-paste**, **Delta/Theta sizing**, and **real-time bounce protection**."
     )
 
 with head_col2:
     st.markdown("<br>", unsafe_allow_html=True)
-    r_col1, r_col2, r_col3, r_col4 = st.columns([1.15, 0.9, 0.9, 1.1])
+    r_col1, r_col2, r_col3 = st.columns([1.2, 0.9, 0.9])
     with r_col1:
         if st.button("🔄 Refresh Now", type="primary", use_container_width=True):
             st.cache_data.clear()
@@ -561,11 +560,6 @@ with head_col2:
         live_stream = st.toggle("Live (15s)", value=False)
     with r_col3:
         auto_refresh = st.toggle("Auto (60s)", value=False)
-    with r_col4:
-        if st.button("🔓 Reset Latch", use_container_width=True):
-            st.session_state["active_nifty_latch"] = None
-            st.toast("Signal latch cleared.", icon="🔓")
-            st.rerun()
     market_badge = "🟢 Market Open" if is_market_open else "🟡 Market Closed"
     st.caption(f"{market_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
 
@@ -595,12 +589,10 @@ with st.expander("📋 Paste Free Kite Web Option Chain Text (Ctrl+A → Ctrl+C 
     with p_col1:
         if st.button("✅ Apply Pasted Option Chain", use_container_width=True):
             st.session_state["pasted_kite_chain_text"] = pasted_chain_text
-            st.session_state["active_nifty_latch"] = None
             st.rerun()
     with p_col2:
         if st.button("🗑️ Clear Pasted Chain (Use Auto NSE)", use_container_width=True):
             st.session_state["pasted_kite_chain_text"] = ""
-            st.session_state["active_nifty_latch"] = None
             st.rerun()
 
 selected_expiry_iso = label_to_iso[expiry_choice]
@@ -873,7 +865,7 @@ def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, 
     }
 
 
-def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
+def evaluate_live_signal(intel: dict[str, Any]) -> dict[str, Any]:
     score = intel["Score"]
     above_vwap, below_vwap = intel["AboveVWAP"], intel["BelowVWAP"]
     bearish_breakdown, bullish_breakout = intel["BearishBreakdown"], intel["BullishBreakout"]
@@ -881,8 +873,7 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
     dist_up_pts, dist_down_pts = intel["DistUp"], intel["DistDown"]
     rec_strike = intel["ATMStrike"]
     oc_ce_blocked, oc_pe_blocked = intel.get("OCCEBlocked", ""), intel.get("OCPEBlocked", "")
-    prev_latch = st.session_state.get("active_nifty_latch")
-    guardrail_block, latched_note = "", ""
+    guardrail_block = ""
 
     ema9_now = float(intel["DataFrame"]["EMA9"].iloc[-1])
     ema20_now = float(intel["DataFrame"]["EMA20"].iloc[-1])
@@ -896,25 +887,13 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
     htf_allows_pe = (htf_bias in ("BEARISH", "NEUTRAL")) or bearish_breakdown
 
     if adx_now < MIN_TREND_ADX and not (bullish_breakout or bearish_breakdown):
-        st.session_state["active_nifty_latch"] = None
         opt_type = "WAIT"
         guardrail_block = f"Sideways Chop (ADX {adx_now:.1f} below {MIN_TREND_ADX:.0f} — wait for BOS)"
-    elif prev_latch and prev_latch.get("opt_type") == "CE" and not oc_ce_blocked and score >= HOLD_EXIT_SCORE and above_vwap and ce_momentum_alive and not bearish_breakdown:
-        opt_type = "CE"
-        rec_strike = prev_latch.get("strike", rec_strike)
-        latched_note = f" [LATCHED CE @ {rec_strike}]"
-    elif prev_latch and prev_latch.get("opt_type") == "PE" and not oc_pe_blocked and score <= -HOLD_EXIT_SCORE and below_vwap and pe_momentum_alive and not bullish_breakout:
-        opt_type = "PE"
-        rec_strike = prev_latch.get("strike", rec_strike)
-        latched_note = f" [LATCHED PE @ {rec_strike}]"
     elif score >= MIN_CONVICTION_SCORE and not oc_ce_blocked and above_vwap and ce_momentum_alive and htf_allows_ce and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "CE"
-        st.session_state["active_nifty_latch"] = {"opt_type": "CE", "strike": rec_strike}
     elif score <= -MIN_CONVICTION_SCORE and not oc_pe_blocked and below_vwap and pe_momentum_alive and htf_allows_pe and dist_down_pts >= MIN_ROOM_TO_FENCE_PTS:
         opt_type = "PE"
-        st.session_state["active_nifty_latch"] = {"opt_type": "PE", "strike": rec_strike}
     else:
-        st.session_state["active_nifty_latch"] = None
         opt_type = "WAIT"
         if oc_ce_blocked and score >= 0:
             guardrail_block = oc_ce_blocked
@@ -940,10 +919,10 @@ def resolve_latched_signal(intel: dict[str, Any]) -> dict[str, Any]:
             guardrail_block = f"Only {dist_down_pts:.0f} pts above floor ₹{intel['Support']:,.0f}"
 
     if opt_type == "CE":
-        action_side, verdict = "BUY", f"CONFIRMED BUY CALL (CE){latched_note}"
+        action_side, verdict = "BUY", "CONFIRMED BUY CALL (CE)"
         entry_prem, active_delta, active_theta_share = round(intel["LiveCEPrem"], 2), intel["CEDelta"], intel["CETheta"]
     elif opt_type == "PE":
-        action_side, verdict = "BUY", f"CONFIRMED BUY PUT (PE){latched_note}"
+        action_side, verdict = "BUY", "CONFIRMED BUY PUT (PE)"
         entry_prem, active_delta, active_theta_share = round(intel["LivePEPrem"], 2), intel["PEDelta"], intel["PETheta"]
     else:
         action_side, verdict = "NO TRADE", "SKIP TRADE (GUARDRAIL)"
@@ -1034,7 +1013,7 @@ raw_intel = fetch_predictive_nifty_engine(
 if not raw_intel:
     st.error("⚠️ Could not load Nifty data right now. Click **Refresh Now** to try again.")
 else:
-    intel = resolve_latched_signal(raw_intel)
+    intel = evaluate_live_signal(raw_intel)
     session_ok, session_msg = _evaluate_session_guardrail(
         datetime.now(IST_ZONE), days_to_expiry, adx_now=intel["ADX"], abs_score=abs(intel["Score"]), bos_status=intel["SMC"]["BOS"]
     )
