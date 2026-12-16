@@ -720,3 +720,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-16 12:20:07,2026-12-16 12:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25700_PE,25700.9,-0.89,0.86,25700.0,BUY PUT (PE) [LATCHED PE @ 25700],25700.0,PE,189.79,151.83,246.73,313.15,
 2026-12-16 12:25:03,2026-12-16 12:25,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25700_PE,25702.4,-0.88,0.86,25700.0,BUY PUT (PE) [LATCHED PE @ 25700],25700.0,PE,177.8,142.24,231.14,293.37,
 2026-12-16 12:26:14,2026-12-16 12:25,0002_Index,Index & Options,NIFTY_25700_PE,25694.75,-0.91,0.85,25700.0,CONFIRMED BUY PUT (PE),25700.0,PE,185.01,148.01,261.93,301.22,Standard BS Reference (Paste Kite Chain above for live OI)
+2026-12-16 12:30:09,2026-12-16 12:30,0002_Index,Index & Options,NIFTY_25700_PE,25691.05,-0.93,0.85,25700.0,CONFIRMED BUY PUT (PE) [LATCHED PE @ 25700],25700.0,PE,176.47,141.18,253.39,291.4,Standard BS Reference (Paste Kite Chain above for live OI)
