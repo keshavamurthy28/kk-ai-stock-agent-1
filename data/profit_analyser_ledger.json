@@ -17,10 +17,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 168.36,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_133525_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -40,10 +41,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 180.47,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_133012_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -63,10 +65,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 166.32,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_130009_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -86,10 +89,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 182.87,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_125701_0002_Index_NIFTY_25700_PE",
@@ -109,10 +113,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 176.34,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_125527_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -132,10 +137,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 179.69,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_125014_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -155,10 +161,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 180.92,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_123016_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -178,10 +185,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 183.64,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_122503_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -201,10 +209,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 177.8,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_122007_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -224,10 +233,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 189.79,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_121902_0001_Index_Options_Alpha_Sniper_NIFTY_25700_PE",
@@ -247,10 +257,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 176.18,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_121552_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -270,10 +281,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 172.95,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_121040_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -293,10 +305,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 188.44,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_120528_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -316,10 +329,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 178.37,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_120425_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -339,10 +353,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 177.77,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_115500_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -362,10 +377,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 175.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_115048_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -385,10 +401,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 182.79,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_114014_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -408,10 +425,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 172.38,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_113500_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -431,10 +449,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 186.64,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_113357_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -454,10 +473,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 186.43,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_113047_0001_Index_Options_Alpha_Sniper_NIFTY_25800_CE",
@@ -477,10 +497,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 202.51,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_112739_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -500,10 +521,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 190.29,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_111556_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -523,10 +545,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 189.12,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_111041_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -546,10 +569,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 190.31,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_110320_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -569,10 +593,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 187.2,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_110011_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -592,10 +617,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 169.08,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_105702_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -615,10 +641,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 168.84,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_104508_0001_Index_Options_Alpha_Sniper_NIFTY_25800_CE",
@@ -638,10 +665,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 213.75,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_104200_0001_Index_Options_Alpha_Sniper_NIFTY_25800_CE",
@@ -661,10 +689,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 212.96,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_103748_0001_Index_Options_Alpha_Sniper_NIFTY_25800_CE",
@@ -684,10 +713,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 212.16,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_103130_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -707,10 +737,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 169.26,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_101500_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -730,10 +761,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 178.88,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_101047_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -753,10 +785,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 169.49,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_095502_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -776,10 +809,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 171.41,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_095257_0001_Index_Options_Alpha_Sniper_NIFTY_25750_PE",
@@ -799,10 +833,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 189.2,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_095009_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -822,10 +857,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 200.55,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_094557_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -845,10 +881,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 170.1,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_094041_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -868,10 +905,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 190.08,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_093527_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -891,10 +929,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 186.76,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_093011_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -914,10 +953,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 172.31,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_092805_0001_Index_Options_Alpha_Sniper_NIFTY_25800_PE",
@@ -937,10 +977,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 168.59,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261216_092453_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -960,10 +1001,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_152224_0002_Index_NIFTY_25950_CE",
@@ -983,10 +1025,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 194.55,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_151500_0002_Index_NIFTY_25900_PE",
@@ -1006,10 +1049,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 170.77,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_151007_0002_Index_NIFTY_25900_PE",
@@ -1029,10 +1073,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 176.61,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_150531_0002_Index_NIFTY_25900_PE",
@@ -1052,10 +1097,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 171.92,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_150328_0002_Index_NIFTY_25900_PE",
@@ -1075,10 +1121,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 171.84,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_145217_0002_Index_NIFTY_25900_PE",
@@ -1098,10 +1145,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 173.84,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_143511_0002_Index_NIFTY_25950_CE",
@@ -1121,10 +1169,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 208.09,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_143017_0002_Index_NIFTY_25950_CE",
@@ -1144,10 +1193,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 204.28,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_141014_0002_Index_NIFTY_25950_CE",
@@ -1167,10 +1217,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 215.69,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_140922_0002_Index_NIFTY_25950_CE",
@@ -1190,10 +1241,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.52,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_140014_0002_Index_NIFTY_25950_CE",
@@ -1213,10 +1265,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 218.01,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_133513_0002_Index_NIFTY_26000_CE",
@@ -1236,10 +1289,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 200.55,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_133455_0002_Index_NIFTY_26000_CE",
@@ -1259,10 +1313,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 201.56,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_132015_0002_Index_NIFTY_25950_CE",
@@ -1282,10 +1337,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 208.78,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_131505_0002_Index_NIFTY_25950_CE",
@@ -1305,10 +1361,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 200.26,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_131017_0001_Index_Options_Alpha_Sniper_NIFTY_25950_CE",
@@ -1328,10 +1385,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 221.94,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_131011_0002_Index_NIFTY_25950_CE",
@@ -1351,10 +1409,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 210.69,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_130512_0001_Index_Options_Alpha_Sniper_NIFTY_25950_CE",
@@ -1374,10 +1433,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 222.07,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_130500_0002_Index_NIFTY_25950_CE",
@@ -1397,10 +1457,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 210.51,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_125732_0001_Index_Options_Alpha_Sniper_NIFTY_25950_CE",
@@ -1420,10 +1481,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 224.27,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_125507_0002_Index_NIFTY_25950_CE",
@@ -1443,10 +1505,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 24.58,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_125014_0001_Index_Options_Alpha_Sniper_NIFTY_25950_CE",
@@ -1466,10 +1529,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 225.32,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_125008_0002_Index_NIFTY_25950_CE",
@@ -1489,10 +1553,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 27.82,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_123524_0002_Index_NIFTY_25900_CE",
@@ -1512,10 +1577,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 33.77,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_123510_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1535,10 +1601,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 230.46,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_123156_0002_Index_NIFTY_25900_CE",
@@ -1558,10 +1625,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 38.45,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_123001_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1581,10 +1649,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 214.47,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_122650_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1604,10 +1673,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 232.92,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_122534_0002_Index_NIFTY_25900_CE",
@@ -1627,10 +1697,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 35.44,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_122033_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1650,10 +1721,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 230.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_122027_0002_Index_NIFTY_25900_CE",
@@ -1673,10 +1745,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 24.99,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_121526_0002_Index_NIFTY_25900_CE",
@@ -1696,10 +1769,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 24.99,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_121520_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1719,10 +1793,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 221.11,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_121113_0002_Index_NIFTY_25900_CE",
@@ -1742,10 +1817,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 23.49,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_121106_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1765,10 +1841,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 220.23,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_120538_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1788,10 +1865,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 218.79,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_120130_0002_Index_NIFTY_25900_CE",
@@ -1811,10 +1889,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 26.32,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_120122_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1834,10 +1913,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 221.47,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_115933_0001_Index_Options_Alpha_Sniper_NIFTY_25900_PE",
@@ -1857,10 +1937,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 205.46,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_115521_0002_Index_NIFTY_25900_CE",
@@ -1880,10 +1961,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 25.86,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_115513_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1903,10 +1985,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 220.78,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_115411_0002_Index_NIFTY_25900_CE",
@@ -1926,10 +2009,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 26.33,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_115405_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1949,10 +2033,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 221.7,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_114025_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -1972,10 +2057,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 227.94,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_114019_0002_Index_NIFTY_25900_CE",
@@ -1995,10 +2081,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 37.2,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_113519_0002_Index_NIFTY_25900_CE",
@@ -2018,10 +2105,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 37.2,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_113512_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -2041,10 +2129,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 230.02,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_113102_0002_Index_NIFTY_25900_CE",
@@ -2064,10 +2153,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 32.53,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_113056_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -2087,10 +2177,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 225.81,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_112650_0002_Index_NIFTY_25900_CE",
@@ -2110,10 +2201,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 35.77,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_112644_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -2133,10 +2225,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 228.63,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_112019_0002_Index_NIFTY_25900_CE",
@@ -2156,10 +2249,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 27.33,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_112013_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -2179,10 +2273,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 223.21,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_111807_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -2202,10 +2297,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 223.86,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_111030_0002_Index_NIFTY_25850_PE",
@@ -2248,10 +2344,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_110641_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2271,10 +2368,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_110511_0002_Index_NIFTY_25850_PE",
@@ -2294,10 +2392,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_110033_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2317,10 +2416,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_110014_0002_Index_NIFTY_25850_PE",
@@ -2340,10 +2440,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_105648_0002_Index_NIFTY_25850_PE",
@@ -2363,10 +2464,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_105624_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2386,10 +2488,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_105539_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -2409,10 +2512,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 224.22,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_105534_0002_Index_NIFTY_25900_CE",
@@ -2432,10 +2536,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 217.83,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_105250_0001_Index_Options_Alpha_Sniper_NIFTY_25900_CE",
@@ -2455,10 +2560,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 225.73,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_105142_0002_Index_NIFTY_25900_CE",
@@ -2478,10 +2584,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 217.43,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_104541_0002_Index_NIFTY_25850_PE",
@@ -2501,10 +2608,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_104506_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2524,10 +2632,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_104008_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2547,10 +2656,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_104002_0002_Index_NIFTY_25850_PE",
@@ -2570,10 +2680,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_103513_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2593,10 +2704,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_103506_0002_Index_NIFTY_25850_PE",
@@ -2616,10 +2728,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_103021_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2639,10 +2752,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_103010_0002_Index_NIFTY_25850_PE",
@@ -2662,10 +2776,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_102528_0002_Index_NIFTY_25850_PE",
@@ -2685,10 +2800,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_102510_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2708,10 +2824,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_101538_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2731,10 +2848,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_101514_0002_Index_NIFTY_25850_PE",
@@ -2754,10 +2872,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_101021_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2777,10 +2896,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_101005_0002_Index_NIFTY_25850_PE",
@@ -2800,10 +2920,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_100710_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2823,10 +2944,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_100642_0002_Index_NIFTY_25850_PE",
@@ -2846,10 +2968,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_095515_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2869,10 +2992,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_095505_0002_Index_NIFTY_25850_PE",
@@ -2892,10 +3016,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_095407_0001_Index_Options_Alpha_Sniper_NIFTY_25850_PE",
@@ -2915,10 +3040,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_095323_0002_Index_NIFTY_25850_PE",
@@ -2938,10 +3064,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 216.35,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-14 14:29:18"
   },
   {
     "trade_id": "TRK_20261215_092012_0002_Index_NIFTY_26000_CE",
@@ -2961,10 +3088,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 233.13,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_092011_0001_Index_Options_Alpha_Sniper_NIFTY_26000_CE",
@@ -2984,10 +3112,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 233.52,
+    "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261215_091618_0002_Index_NIFTY_26000_CE",
@@ -3007,10 +3136,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Auto-captured from 0002_Index"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 226.51,
+    "notes": "Auto-captured from 0002_Index",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "TRK_20261214_152743_0002_Index_NIFTY_25900_CE",
@@ -4436,16 +4566,17 @@
     "t1": 2102.88,
     "t2": 2162.07,
     "last_observed_px": 2078.7,
-    "max_seen_px": 2078.7,
-    "min_seen_px": 1976.7,
+    "max_seen_px": 2083.39990234375,
+    "min_seen_px": 1974.5,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2078.7,
     "notes": "Score 5/5 | Vol 1.62x | 5m",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_Intraday_NSE_Engine_Top_Picks_ASIANPAINT.NS",
@@ -4460,16 +4591,17 @@
     "t1": 2791.56,
     "t2": 2871.69,
     "last_observed_px": 2588.8,
-    "max_seen_px": 2636.5,
-    "min_seen_px": 2585.0,
+    "max_seen_px": 2640.800048828125,
+    "min_seen_px": 2582.10009765625,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2588.8,
     "notes": "Score 4/5 | Vol 0.43x | 5m",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_Intraday_NSE_Engine_Top_Picks_BAJFINANCE.NS",
@@ -4484,16 +4616,17 @@
     "t1": 1186.46,
     "t2": 1226.84,
     "last_observed_px": 1078.8,
-    "max_seen_px": 1110.9,
-    "min_seen_px": 1078.1,
+    "max_seen_px": 1110.9000244140625,
+    "min_seen_px": 1077.9000244140625,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1078.8,
     "notes": "Score 4/5 | Vol 0.41x | 5m",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_Intraday_NSE_Engine_Top_Picks_AXISBANK.NS",
@@ -4508,16 +4641,17 @@
     "t1": 1565.66,
     "t2": 1613.79,
     "last_observed_px": 1439.9,
-    "max_seen_px": 1478.9,
-    "min_seen_px": 1436.2,
+    "max_seen_px": 1478.9000244140625,
+    "min_seen_px": 1435.0999755859375,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1439.9,
     "notes": "Score 4/5 | Vol 0.28x | 5m",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_Intraday_NSE_Engine_Top_Picks_HDFCBANK.NS",
@@ -4533,15 +4667,16 @@
     "t2": 941.07,
     "last_observed_px": 877.0,
     "max_seen_px": 886.1,
-    "min_seen_px": 868.15,
+    "min_seen_px": 865.0499877929688,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 877.0,
     "notes": "Score 4/5 | Vol 0.23x | 5m",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_Sector_Rotation_Top_2_Green_&_Red_SUNPHARMA",
@@ -4602,17 +4737,18 @@
     "sl": 146.85,
     "t1": 141.65,
     "t2": 139.05,
-    "last_observed_px": 143.01,
-    "max_seen_px": 146.16,
-    "min_seen_px": 142.08,
-    "t1_hit": false,
+    "last_observed_px": 141.72,
+    "max_seen_px": 146.16000366210938,
+    "min_seen_px": 141.64999389648438,
+    "t1_hit": true,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "T1_TARGET_HIT",
+    "status": "T1_HIT",
+    "exit_price": 141.65,
     "notes": "Sector Rotation Red #1 (NIFTY PSU BANK) | RS -4.14%",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 12:30:00"
   },
   {
     "trade_id": "LIVE_20261214_Sector_Rotation_Top_2_Green_&_Red_CANBK",
@@ -4841,16 +4977,17 @@
     "t1": 1480.6,
     "t2": 1546.29,
     "last_observed_px": 1439.9,
-    "max_seen_px": 1478.9,
-    "min_seen_px": 1436.2,
+    "max_seen_px": 1478.9000244140625,
+    "min_seen_px": 1435.0999755859375,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1439.9,
     "notes": "MUDRA #2 | Score 45.8 | RVOL 0.12x | Room +0.75%",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_MUDRA_Top_5_SUNPHARMA",
@@ -4912,16 +5049,17 @@
     "t1": 429.3,
     "t2": 434.58,
     "last_observed_px": 423.0,
-    "max_seen_px": 428.0,
-    "min_seen_px": 418.8,
+    "max_seen_px": 428.29998779296875,
+    "min_seen_px": 418.79998779296875,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 423.0,
     "notes": "MUDRA #5 | Score 31.8 | RVOL 0.34x | Room +1.45%",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_Bearish_Top_2_PNB",
@@ -5031,16 +5169,17 @@
     "t1": 250.2,
     "t2": 264.36,
     "last_observed_px": 235.11,
-    "max_seen_px": 236.09,
+    "max_seen_px": 238.8000030517578,
     "min_seen_px": 232.08,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 235.11,
     "notes": "Vol 1.18x | 0.86% | \ud83d\udd25 Intraday Volume & Price Spurt",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_Live_Market_Spurt_Top_3_APOLLO",
@@ -5056,15 +5195,16 @@
     "t2": 472.14,
     "last_observed_px": 418.0,
     "max_seen_px": 427.4,
-    "min_seen_px": 415.7,
+    "min_seen_px": 413.6000061035156,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 418.0,
     "notes": "Vol 0.17x | 0.15% | \ud83d\udd25 Intraday Volume & Price Spurt",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "LIVE_20261214_Live_Market_Spurt_Top_3_MCX",
@@ -5080,15 +5220,16 @@
     "t2": 4532.19,
     "last_observed_px": 3959.9,
     "max_seen_px": 4159.8,
-    "min_seen_px": 3927.9,
+    "min_seen_px": 3918.5,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 3959.9,
     "notes": "Vol 0.12x | 0.14% | \ud83d\udd25 Intraday Volume & Price Spurt",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "PKL_20261214_Multi-Stock Breakout Top 3_MSTCLTD.NS",
@@ -5294,16 +5435,17 @@
     "t1": 1480.6,
     "t2": 1546.29,
     "last_observed_px": 1439.9,
-    "max_seen_px": 1478.9,
-    "min_seen_px": 1436.2,
+    "max_seen_px": 1478.9000244140625,
+    "min_seen_px": 1435.0999755859375,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1439.9,
     "notes": "MUDRA #2 | Score 45.8 | RVOL 0.12x | Room +0.75%",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "PKL_20261214_MUDRA Top 5_SUNPHARMA.NS",
@@ -5365,16 +5507,17 @@
     "t1": 429.3,
     "t2": 434.58,
     "last_observed_px": 423.0,
-    "max_seen_px": 428.0,
-    "min_seen_px": 418.8,
+    "max_seen_px": 428.29998779296875,
+    "min_seen_px": 418.79998779296875,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 423.0,
     "notes": "MUDRA #5 | Score 31.8 | RVOL 0.34x | Room +1.45%",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "PKL_20261214_Matched_Super_Signal_(Top_2)_LODHA.NS",
@@ -5695,17 +5838,18 @@
     "sl": 146.85,
     "t1": 141.65,
     "t2": 139.05,
-    "last_observed_px": 143.01,
-    "max_seen_px": 146.16,
-    "min_seen_px": 142.08,
-    "t1_hit": false,
+    "last_observed_px": 141.72,
+    "max_seen_px": 146.16000366210938,
+    "min_seen_px": 141.64999389648438,
+    "t1_hit": true,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "T1_TARGET_HIT",
+    "status": "T1_HIT",
+    "exit_price": 141.65,
     "notes": "Sector Rotation Red #1 (NIFTY PSU BANK) | RS -4.14%",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 12:30:00"
   },
   {
     "trade_id": "PKL_20261214_Sector_Rotation_Top_2_Green_&_Red_CANBK.NS",
@@ -5790,17 +5934,18 @@
     "sl": 146.85,
     "t1": 141.65,
     "t2": 139.05,
-    "last_observed_px": 143.01,
-    "max_seen_px": 146.16,
-    "min_seen_px": 142.08,
-    "t1_hit": false,
+    "last_observed_px": 141.72,
+    "max_seen_px": 146.16000366210938,
+    "min_seen_px": 141.64999389648438,
+    "t1_hit": true,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "T1_TARGET_HIT",
+    "status": "T1_HIT",
+    "exit_price": 141.65,
     "notes": "Sector Rotation Red #1 (NIFTY PSU BANK) | RS -4.14%",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 12:30:00"
   },
   {
     "trade_id": "PKL_20261214_Sector Rotation Top 2 Green & Red_CANBK.NS",
@@ -6687,16 +6832,17 @@
     "t1": 9765.73,
     "t2": 9911.32,
     "last_observed_px": 9545.0,
-    "max_seen_px": 9640.0,
-    "min_seen_px": 9374.5,
+    "max_seen_px": 9644.0,
+    "min_seen_px": 9369.5,
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 9545.0,
     "notes": "\ud83d\udfe2 NIGHT-BEFORE TRIGGERED | 20D Breakout + EMA20/50 Stack + 3.34x RVOL",
-    "last_checked_ist": "2026-12-16 10:12:35"
+    "last_checked_ist": "2026-12-16 10:12:35",
+    "cleared_at_ist": "2026-12-16 16:20:31"
   },
   {
     "trade_id": "PKL_20261214_Smart_Money_Top_2_Green_&_Red_SBIN.NS",
