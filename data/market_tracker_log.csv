@@ -899,3 +899,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-18 10:41:01,2026-12-18 10:40,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25700_CE,25699.2,0.15,0.86,25700.0,BUY CALL (CE),25700.0,CE,158.05,126.44,205.47,260.78,
 2026-12-18 10:46:27,2026-12-18 10:45,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25700_CE,25704.15,0.17,0.86,25700.0,BUY CALL (CE),25700.0,CE,160.32,128.26,208.42,264.53,
 2026-12-18 10:46:48,2026-12-18 10:45,0002_Index,Index & Options,NIFTY_25700_CE,25704.4,0.17,0.85,25700.0,CONFIRMED BUY CALL (CE),25700.0,CE,155.46,124.37,232.38,267.24,Standard BS Reference (Paste Kite Chain above for live OI)
+2026-12-18 10:48:15,2026-12-18 10:45,0002_Index,Index & Options,NIFTY_25750_CE,25726.1,0.26,0.85,25700.0,CONFIRMED BUY CALL (CE),25750.0,CE,141.42,113.14,218.34,251.09,Standard BS Reference (Paste Kite Chain above for live OI)
