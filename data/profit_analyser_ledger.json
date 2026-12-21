@@ -10279,5 +10279,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "MUDRA #5 | Score 32.5 | RVOL 0.03x | Room +2.14%"
+  },
+  {
+    "trade_id": "PKL_20261221_1133_Bearish Top 2_COALINDIA.NS",
+    "recorded_at_ist": "2026-12-21 11:33:20",
+    "bucket_ist": "2026-12-21 11:33",
+    "source_page": "Bearish Top 2",
+    "symbol": "COALINDIA.NS",
+    "side": "SELL",
+    "qty": 65,
+    "entry": 387.9,
+    "sl": 391.0,
+    "t1": 384.02,
+    "t2": 381.7,
+    "last_observed_px": 387.9,
+    "max_seen_px": 387.9,
+    "min_seen_px": 387.9,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "Bearish Top #1 | Alpha 2.11 | RVOL 2.03x"
   }
 ]
