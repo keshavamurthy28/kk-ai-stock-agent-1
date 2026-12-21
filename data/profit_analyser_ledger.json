@@ -10052,5 +10052,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 1.00x | Flow \u20b9+15.54 Cr"
+  },
+  {
+    "trade_id": "PKL_20261221_0859_Matched Super Signal (Top 2)_POLICYBZR.NS",
+    "recorded_at_ist": "2026-12-21 08:59:30",
+    "bucket_ist": "2026-12-21 08:59",
+    "source_page": "Matched Super Signal (Top 2)",
+    "symbol": "POLICYBZR.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 1226.11,
+    "sl": 1199.14,
+    "t1": 1266.56,
+    "t2": 1285.44,
+    "last_observed_px": 1226.11,
+    "max_seen_px": 1226.11,
+    "min_seen_px": 1226.11,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udd35 FRESH INTRADAY BREAKOUT | Controlled Momentum (+2.49%) + 1.88x RVOL"
   }
 ]
