@@ -986,3 +986,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-21 12:15:39,2026-12-21 12:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25600_PE,25576.1,-0.59,0.86,25600.0,BUY PUT (PE),25600.0,PE,202.95,162.36,263.83,334.87,"Near Downside Floor (25 pts above ₹25,551)"
 2026-12-21 12:18:47,2026-12-21 12:15,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25550_PE,25569.1,-0.62,0.86,25600.0,BUY PUT (PE),25550.0,PE,182.51,146.01,237.26,301.14,"Near Downside Floor (18 pts above ₹25,551)"
 2026-12-21 12:20:53,2026-12-21 12:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25550_PE,25564.5,-0.64,0.86,25600.0,BUY PUT (PE),25550.0,PE,184.46,147.57,239.8,304.36,"Near Downside Floor (13 pts above ₹25,551)"
+2026-12-21 12:25:04,2026-12-21 12:25,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25550_PE,25556.9,-0.67,0.86,25600.0,BUY PUT (PE),25550.0,PE,188.4,150.72,244.92,310.86,Clear Runway — 203 pts to ceiling | 75 pts to floor
