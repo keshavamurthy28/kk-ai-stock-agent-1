@@ -10095,5 +10095,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Smart Money Red #2 | \ud83d\udcc9 Sector Outflow / Long Unwinding | Flow \u20b9-1.05 Cr"
+  },
+  {
+    "trade_id": "PKL_20261221_1132_Night Before -> Morning Top 2_ETERNAL.NS",
+    "recorded_at_ist": "2026-12-21 11:32:52",
+    "bucket_ist": "2026-12-21 11:32",
+    "source_page": "Night Before -> Morning Top 2",
+    "symbol": "ETERNAL.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 399.34,
+    "sl": 394.52,
+    "t1": 408.98,
+    "t2": 415.81,
+    "last_observed_px": 399.34,
+    "max_seen_px": 399.34,
+    "min_seen_px": 399.34,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udfe1 Coiling / Neutral | Coil 0.84x | Flow \u20b9-7.10 Cr"
   }
 ]
