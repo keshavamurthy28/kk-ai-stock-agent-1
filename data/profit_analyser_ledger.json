@@ -10710,5 +10710,28 @@
     "status": "T2_HIT",
     "exit_price": 171.28,
     "notes": "Auto-captured from 0002_Index"
+  },
+  {
+    "trade_id": "PKL_20261221_1133_CNBC Top 20 Momentum_HAL.NS",
+    "recorded_at_ist": "2026-12-21 11:33:36",
+    "bucket_ist": "2026-12-21 11:33",
+    "source_page": "CNBC Top 20 Momentum",
+    "symbol": "HAL.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 5779.0,
+    "sl": 5588.29,
+    "t1": 5981.26,
+    "t2": 6171.97,
+    "last_observed_px": 5779.0,
+    "max_seen_px": 5779.0,
+    "min_seen_px": 5779.0,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 3.28x | +3.91%"
   }
 ]
