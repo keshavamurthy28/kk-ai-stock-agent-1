@@ -1045,3 +1045,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-21 15:23:53,2026-12-21 15:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25550_PE,25544.7,-0.71,0.86,25500.0,BUY PUT (PE),25550.0,PE,190.5,152.4,247.65,314.32,
 2026-12-21 15:25:59,2026-12-21 15:25,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25550_WAIT,25544.05,-0.72,0.86,25500.0,SKIP TRADE (GUARDRAIL),25550.0,WAIT,190.35,152.28,247.46,314.08,
 2026-12-21 15:26:06,2026-12-21 15:25,0002_Index,Index & Options,NIFTY_25550_PE,25544.55,-0.72,0.85,25500.0,CONFIRMED BUY PUT (PE),25550.0,PE,179.33,143.46,256.25,294.69,Standard BS Reference (Paste Kite Chain above for live OI)
+2026-12-21 15:29:37,2026-12-21 15:25,0002_Index,Index & Options,NIFTY_25550_WAIT,25557.8,-0.66,0.85,25600.0,SKIP TRADE (Score -22 needs ±28 confirmed strength (US Green (S&P +1.46%))),25550.0,WAIT,172.87,138.3,249.79,287.26,Standard BS Reference (Paste Kite Chain above for live OI)
