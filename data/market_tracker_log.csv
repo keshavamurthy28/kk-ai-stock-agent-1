@@ -971,3 +971,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-21 11:27:58,2026-12-21 11:25,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25600_WAIT,25603.85,-0.48,0.86,25600.0,SKIP TRADE (GUARDRAIL),25600.0,WAIT,69.96,55.97,90.95,115.43,
 2026-12-21 11:28:08,2026-12-21 11:25,0002_Index,Index & Options,NIFTY_25600_PE,25603.8,-0.48,0.85,25600.0,CONFIRMED BUY PUT (PE),25600.0,PE,56.19,44.95,133.11,153.08,Standard BS Reference (Paste Kite Chain above for live OI)
 2026-12-21 11:30:16,2026-12-21 11:30,0002_Index,Index & Options,NIFTY_25600_PE,25590.05,-0.54,0.85,25600.0,CONFIRMED BUY PUT (PE),25600.0,PE,63.06,50.45,139.98,160.98,Standard BS Reference (Paste Kite Chain above for live OI)
+2026-12-21 11:35:09,2026-12-21 11:35,0002_Index,Index & Options,NIFTY_25600_PE,25594.5,-0.52,0.85,25600.0,CONFIRMED BUY PUT (PE),25600.0,PE,60.08,48.06,137.0,157.55,Standard BS Reference (Paste Kite Chain above for live OI)
