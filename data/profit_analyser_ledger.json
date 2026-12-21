@@ -17,10 +17,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Nifty 50 Core | Vol Surge 3.54x | +4.62%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2170.8,
+    "notes": "Nifty 50 Core | Vol Surge 3.54x | +4.62%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0901_CNBC Top 20 Momentum_SUNPHARMA.NS",
@@ -40,10 +41,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 3.67x | +4.62%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2170.8,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 3.67x | +4.62%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0901_CNBC Top 20 Momentum_MSTCLTD.NS",
@@ -63,10 +65,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.69x | +3.29%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 628.7,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.69x | +3.29%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0901_CNBC Top 20 Momentum_ITC.NS",
@@ -86,10 +89,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.27x | +0.20%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 305.0,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.27x | +0.20%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Prime 2-5 Sniper Top 3_LT.NS",
@@ -108,11 +112,12 @@
     "min_seen_px": 4309.25,
     "t1_hit": false,
     "t2_hit": false,
-    "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Prime Sniper | Move +4.13% | RVOL 3.80x | R:R 1.50x"
+    "sl_hit": true,
+    "target_status": "SL_BREACHED",
+    "status": "SL_HIT",
+    "exit_price": 4314.52,
+    "notes": "Prime Sniper | Move +4.13% | RVOL 3.80x | R:R 1.50x",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Prime 2-5 Sniper Top 3_POWERINDIA.NS",
@@ -132,10 +137,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Prime Sniper | Move +3.01% | RVOL 2.52x | R:R 1.50x"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 31753.92,
+    "notes": "Prime Sniper | Move +3.01% | RVOL 2.52x | R:R 1.50x",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_MUDRA Top 5_SBIN.NS",
@@ -155,10 +161,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #1 | Score 66.9 | RVOL 1.82x | Room +0.12%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1098.99,
+    "notes": "MUDRA #1 | Score 66.9 | RVOL 1.82x | Room +0.12%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_MUDRA Top 5_TDPOWERSYS.NS",
@@ -178,10 +185,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #2 | Score 66.7 | RVOL 3.24x | Room +1.32%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 625.01,
+    "notes": "MUDRA #2 | Score 66.7 | RVOL 3.24x | Room +1.32%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_MUDRA Top 5_ITC.NS",
@@ -201,10 +209,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #3 | Score 66.1 | RVOL 5.83x | Room +0.0%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 303.22,
+    "notes": "MUDRA #3 | Score 66.1 | RVOL 5.83x | Room +0.0%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_MUDRA Top 5_BHARTIARTL.NS",
@@ -224,10 +233,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #4 | Score 65.2 | RVOL 1.16x | Room +0.82%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2007.51,
+    "notes": "MUDRA #4 | Score 65.2 | RVOL 1.16x | Room +0.82%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_MUDRA Top 5_SUNPHARMA.NS",
@@ -247,10 +257,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #5 | Score 62.4 | RVOL 1.52x | Room +0.71%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2149.7,
+    "notes": "MUDRA #5 | Score 62.4 | RVOL 1.52x | Room +0.71%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Matched Super Signal (Top 2)_POLICYBZR.NS",
@@ -270,10 +281,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "\ud83d\udd35 FRESH INTRADAY BREAKOUT | Controlled Momentum (+2.49%) + 1.88x RVOL"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1226.11,
+    "notes": "\ud83d\udd35 FRESH INTRADAY BREAKOUT | Controlled Momentum (+2.49%) + 1.88x RVOL",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Night Before -> Morning Top 2_BAJFINANCE",
@@ -293,10 +305,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 0.77x | Flow \u20b9+19.55 Cr"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1081.47,
+    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 0.77x | Flow \u20b9+19.55 Cr",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Night Before -> Morning Top 2_TECHM.NS",
@@ -316,10 +329,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 1.00x | Flow \u20b9+15.54 Cr"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 955.04,
+    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 1.00x | Flow \u20b9+15.54 Cr",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Smart Money Top 2 Green & Red_SHRIRAMFIN.NS",
@@ -339,10 +353,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Smart Money Green #1 | \ud83c\udfe6 Institutional Sweep Accumulation | Flow \u20b9+4726.44 Cr"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 885.44,
+    "notes": "Smart Money Green #1 | \ud83c\udfe6 Institutional Sweep Accumulation | Flow \u20b9+4726.44 Cr",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Smart Money Top 2 Green & Red_SUNPHARMA.NS",
@@ -362,10 +377,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Smart Money Green #2 | \ud83c\udfe6 Institutional Sweep Accumulation | Flow \u20b9+267.72 Cr"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2162.12,
+    "notes": "Smart Money Green #2 | \ud83c\udfe6 Institutional Sweep Accumulation | Flow \u20b9+267.72 Cr",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Smart Money Top 2 Green & Red_BHARTIARTL.NS",
@@ -385,10 +401,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Smart Money Red #1 | \ud83d\udcc9 Sector Outflow / Long Unwinding | Flow \u20b9-1229.95 Cr"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2008.41,
+    "notes": "Smart Money Red #1 | \ud83d\udcc9 Sector Outflow / Long Unwinding | Flow \u20b9-1229.95 Cr",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Smart Money Top 2 Green & Red_DLF.NS",
@@ -408,10 +425,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Smart Money Red #2 | \ud83d\udd3b Institutional Supply / Distribution | Flow \u20b9-114.21 Cr"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 795.38,
+    "notes": "Smart Money Red #2 | \ud83d\udd3b Institutional Supply / Distribution | Flow \u20b9-114.21 Cr",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Sector Rotation Top 2 Green & Red_INDUSINDBK.NS",
@@ -431,10 +449,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Sector Rotation Green #1 (NIFTY BANK) | RS +2.75%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1011.39,
+    "notes": "Sector Rotation Green #1 (NIFTY BANK) | RS +2.75%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Sector Rotation Top 2 Green & Red_LUPIN.NS",
@@ -454,10 +473,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Sector Rotation Green #2 (NIFTY PHARMA) | RS +3.50%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2275.86,
+    "notes": "Sector Rotation Green #2 (NIFTY PHARMA) | RS +3.50%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Sector Rotation Top 2 Green & Red_PHOENIXLTD.NS",
@@ -477,10 +497,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Sector Rotation Red #1 (NIFTY REALTY) | RS -4.80%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2208.0,
+    "notes": "Sector Rotation Red #1 (NIFTY REALTY) | RS -4.80%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261221_0859_Sector Rotation Top 2 Green & Red_INDUSTOWER.NS",
@@ -500,10 +521,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Sector Rotation Red #2 (NIFTY TELECOM) | RS -2.18%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 369.81,
+    "notes": "Sector Rotation Red #2 (NIFTY TELECOM) | RS -2.18%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1817_Live Market Spurt Top 3_KALYANKJIL.NS",
@@ -523,10 +545,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Vol 3.98x | 0.23% | \ud83d\udd25 Intraday Volume & Price Spurt"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 726.65,
+    "notes": "Vol 3.98x | 0.23% | \ud83d\udd25 Intraday Volume & Price Spurt",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1817_Live Market Spurt Top 3_MSTCLTD.NS",
@@ -546,10 +569,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Vol 4.85x | 0.18% | \ud83d\udd25 Intraday Volume & Price Spurt"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 628.7,
+    "notes": "Vol 4.85x | 0.18% | \ud83d\udd25 Intraday Volume & Price Spurt",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1817_Live Market Spurt Top 3_GVT&D.NS",
@@ -569,10 +593,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Vol 2.87x | 0.18% | \ud83d\udd25 Intraday Volume & Price Spurt"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 4270.0,
+    "notes": "Vol 2.87x | 0.18% | \ud83d\udd25 Intraday Volume & Price Spurt",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1817_Volume Surge Top 3_SUNPHARMA.NS",
@@ -592,10 +617,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Nifty 50 Core | Vol Surge 3.54x | +4.62%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2170.8,
+    "notes": "Nifty 50 Core | Vol Surge 3.54x | +4.62%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1817_CNBC Top 20 Momentum_SUNPHARMA.NS",
@@ -615,10 +641,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 3.67x | +4.62%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2170.8,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 3.67x | +4.62%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1817_CNBC Top 20 Momentum_MSTCLTD.NS",
@@ -638,10 +665,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.69x | +3.29%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 628.7,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.69x | +3.29%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1817_CNBC Top 20 Momentum_ITC.NS",
@@ -661,10 +689,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.27x | +0.20%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 305.0,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.27x | +0.20%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_Prime 2-5 Sniper Top 3_LT.NS",
@@ -683,11 +712,12 @@
     "min_seen_px": 4309.25,
     "t1_hit": false,
     "t2_hit": false,
-    "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Prime Sniper | Move +4.13% | RVOL 3.80x | R:R 1.50x"
+    "sl_hit": true,
+    "target_status": "SL_BREACHED",
+    "status": "SL_HIT",
+    "exit_price": 4314.52,
+    "notes": "Prime Sniper | Move +4.13% | RVOL 3.80x | R:R 1.50x",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_Prime 2-5 Sniper Top 3_POWERINDIA.NS",
@@ -707,10 +737,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "Prime Sniper | Move +3.01% | RVOL 2.52x | R:R 1.50x"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 31753.92,
+    "notes": "Prime Sniper | Move +3.01% | RVOL 2.52x | R:R 1.50x",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_MUDRA Top 5_SBIN.NS",
@@ -730,10 +761,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #1 | Score 66.9 | RVOL 1.82x | Room +0.12%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1098.99,
+    "notes": "MUDRA #1 | Score 66.9 | RVOL 1.82x | Room +0.12%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_MUDRA Top 5_TDPOWERSYS.NS",
@@ -753,10 +785,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #2 | Score 66.7 | RVOL 3.24x | Room +1.32%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 625.01,
+    "notes": "MUDRA #2 | Score 66.7 | RVOL 3.24x | Room +1.32%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_MUDRA Top 5_ITC.NS",
@@ -776,10 +809,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #3 | Score 66.1 | RVOL 5.83x | Room +0.0%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 303.22,
+    "notes": "MUDRA #3 | Score 66.1 | RVOL 5.83x | Room +0.0%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_MUDRA Top 5_BHARTIARTL.NS",
@@ -799,10 +833,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #4 | Score 65.2 | RVOL 1.16x | Room +0.82%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2007.51,
+    "notes": "MUDRA #4 | Score 65.2 | RVOL 1.16x | Room +0.82%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_MUDRA Top 5_SUNPHARMA.NS",
@@ -822,10 +857,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "MUDRA #5 | Score 62.4 | RVOL 1.52x | Room +0.71%"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 2149.7,
+    "notes": "MUDRA #5 | Score 62.4 | RVOL 1.52x | Room +0.71%",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_Matched Super Signal (Top 2)_POLICYBZR.NS",
@@ -845,10 +881,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "\ud83d\udd35 FRESH INTRADAY BREAKOUT | Controlled Momentum (+2.49%) + 1.88x RVOL"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1226.11,
+    "notes": "\ud83d\udd35 FRESH INTRADAY BREAKOUT | Controlled Momentum (+2.49%) + 1.88x RVOL",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_Night Before -> Morning Top 2_BAJFINANCE",
@@ -868,10 +905,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 0.77x | Flow \u20b9+19.55 Cr"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 1081.47,
+    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 0.77x | Flow \u20b9+19.55 Cr",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "PKL_20261219_1816_Night Before -> Morning Top 2_TECHM.NS",
@@ -891,10 +929,11 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 1.00x | Flow \u20b9+15.54 Cr"
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 955.04,
+    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 1.00x | Flow \u20b9+15.54 Cr",
+    "cleared_at_ist": "2026-12-21 09:03:09"
   },
   {
     "trade_id": "TRK_20261218_145426_0001_Index_Options_Alpha_Sniper_NIFTY_25750_CE",
