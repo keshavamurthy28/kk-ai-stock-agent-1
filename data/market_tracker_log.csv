@@ -1051,3 +1051,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-22 09:19:55,2026-12-22 09:15,0002_Index,Index & Options,NIFTY_25500_PE,25509.25,-0.21,0.85,25500.0,SKIP TRADE (Opening 5-min noise window (09:15–09:20 IST).),25500.0,PE,31.85,25.48,108.77,125.09,
 2026-12-22 09:20:01,2026-12-22 09:20,0002_Index,Index & Options,NIFTY_25500_PE,25502.9,-0.23,0.85,25500.0,CONFIRMED BUY PUT (PE),25500.0,PE,34.82,27.86,111.74,128.5,
 2026-12-22 09:20:09,2026-12-22 09:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25500_PE,25493.3,-0.27,0.86,25500.0,BUY PUT (PE),25500.0,PE,45.53,36.42,59.19,75.12,Clear Runway — 102 pts to ceiling | 75 pts to floor
+2026-12-22 09:24:34,2026-12-22 09:20,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25450_PE,25471.8,-0.36,0.86,25500.0,BUY PUT (PE),25450.0,PE,32.28,25.82,41.96,53.26,Clear Runway — 123 pts to ceiling | 75 pts to floor
