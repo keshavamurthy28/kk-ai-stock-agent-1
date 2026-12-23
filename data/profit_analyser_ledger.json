@@ -22133,5 +22133,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "MUDRA #5 | Score 28.8 | RVOL 0.03x | Room +0.44%"
+  },
+  {
+    "trade_id": "PKL_20261223_1017_Bearish Top 2_WIPRO.NS",
+    "recorded_at_ist": "2026-12-23 10:17:50",
+    "bucket_ist": "2026-12-23 10:17",
+    "source_page": "Bearish Top 2",
+    "symbol": "WIPRO.NS",
+    "side": "SELL",
+    "qty": 65,
+    "entry": 187.67,
+    "sl": 189.17,
+    "t1": 185.79,
+    "t2": 184.67,
+    "last_observed_px": 187.67,
+    "max_seen_px": 187.67,
+    "min_seen_px": 187.67,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "Bearish Top #1 | Alpha 2.03 | RVOL 1.84x"
   }
 ]
