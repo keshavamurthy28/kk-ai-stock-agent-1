@@ -21995,5 +21995,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Smart Money Red #2 | \u2696\ufe0f Two-Way Institutional Equilibrium | Flow \u20b9-4.27 Cr"
+  },
+  {
+    "trade_id": "PKL_20261223_1017_Matched Super Signal (Top 2)_NHPC.NS",
+    "recorded_at_ist": "2026-12-23 10:17:29",
+    "bucket_ist": "2026-12-23 10:17",
+    "source_page": "Matched Super Signal (Top 2)",
+    "symbol": "NHPC.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 77.45,
+    "sl": 76.52,
+    "t1": 78.85,
+    "t2": 79.5,
+    "last_observed_px": 77.45,
+    "max_seen_px": 77.45,
+    "min_seen_px": 77.45,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udd35 FRESH INTRADAY BREAKOUT | Controlled Momentum (+1.26%) + 2.64x RVOL"
   }
 ]
