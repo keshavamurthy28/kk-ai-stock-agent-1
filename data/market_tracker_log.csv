@@ -1,4 +1,4 @@
-recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verdict,strike,opt_type,entry,sl,t1,t2,source
+recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verdict,strike,opt_type,entry,sl,t1,t2,trigger_status
 2026-12-09 22:13:25,2026-12-09 22:10,0001_Index_Options_Alpha_Sniper,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
 2026-12-09 22:13:25,2026-12-09 22:10,0002_Index,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
 2026-12-09 22:52:59,2026-12-09 22:50,0001_Index_Options_Alpha_Sniper,Index & Options,NIFTY_25900_WAIT,25911.65,0.01,,25900.0,WAIT / MIXED VWAP-EMA,25900.0,WAIT,85.0,68.0,110.5,140.25,
@@ -1214,10 +1214,11 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-24 10:50:14,2026-12-24 10:50,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25350_PE,25325.9,-0.78,0.86,25300.0,BUY PUT (PE),25350.0,PE,158.05,126.44,205.47,260.78,
 2026-12-24 10:51:19,2026-12-24 10:50,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25300_PE,25322.75,-0.8,0.86,25300.0,BUY PUT (PE),25300.0,PE,135.4,108.32,176.02,223.41,
 2026-12-24 12:40:14,2026-12-24 12:40,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25300_PE,25301.95,-0.88,0.86,25300.0,BUY PUT (PE),25300.0,PE,145.47,116.38,189.11,240.03,
-2026-12-24 12:40:30,2026-12-24 12:40,0002_Index,Index & Options,NIFTY_25300_PE,25298.35,-0.89,0.85,25300.0,CONFIRMED BUY PUT (PE),25300.0,PE,139.73,111.78,216.65,249.15,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-24 12:45:07,2026-12-24 12:45,0002_Index,Index & Options,NIFTY_25300_PE,25316.05,-0.82,0.85,25300.0,CONFIRMED BUY PUT (PE),25300.0,PE,130.16,104.13,207.08,238.14,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-24 12:46:00,2026-12-24 12:45,0002_Index,Index & Options,NIFTY_25300_WAIT,25323.0,-0.8,0.85,25300.0,"SKIP TRADE (Pullback/Bounce Active (Spot ₹25,323 above 9/20 EMA or RSI rising +1.1) — PE paused)",25300.0,WAIT,126.63,101.3,203.55,234.08,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-24 12:46:19,2026-12-24 12:45,0002_Index,Index & Options,NIFTY_25350_WAIT,25331.35,-0.76,0.85,25300.0,"SKIP TRADE (Pullback/Bounce Active (Spot ₹25,331 above 9/20 EMA or RSI rising +2.8) — PE paused)",25350.0,WAIT,146.27,117.02,223.19,256.67,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-24 12:50:05,2026-12-24 12:50,0002_Index,Index & Options,NIFTY_25300_PE,25311.15,-0.84,0.85,25300.0,CONFIRMED BUY PUT (PE),25300.0,PE,131.45,105.16,208.37,239.63,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-24 12:55:00,2026-12-24 12:55,0002_Index,Index & Options,NIFTY_25300_PE,25305.45,-0.86,0.85,25300.0,CONFIRMED BUY PUT (PE),25300.0,PE,135.03,108.02,211.95,243.74,Standard BS Reference (Paste Kite Chain above for live OI)
-2026-12-24 12:59:01,2026-12-24 12:55,0002_Index,Index & Options,NIFTY_25300_WAIT,25323.35,-0.79,0.85,25300.0,"SKIP TRADE (Pullback/Bounce Active (Spot ₹25,323 above 9/20 EMA or RSI rising +1.2) — PE paused)",25300.0,WAIT,126.31,101.05,203.23,233.71,Standard BS Reference (Paste Kite Chain above for live OI)
+2026-12-24 12:40:30,2026-12-24 12:40,0002_Index,Index & Options,NIFTY_25300_PE,25298.35,-0.89,0.85,25300.0,CONFIRMED BUY PUT (PE),25300.0,PE,139.73,111.78,216.65,249.15,
+2026-12-24 12:45:07,2026-12-24 12:45,0002_Index,Index & Options,NIFTY_25300_PE,25316.05,-0.82,0.85,25300.0,CONFIRMED BUY PUT (PE),25300.0,PE,130.16,104.13,207.08,238.14,
+2026-12-24 12:46:00,2026-12-24 12:45,0002_Index,Index & Options,NIFTY_25300_WAIT,25323.0,-0.8,0.85,25300.0,"SKIP TRADE (Pullback/Bounce Active (Spot ₹25,323 above 9/20 EMA or RSI rising +1.1) — PE paused)",25300.0,WAIT,126.63,101.3,203.55,234.08,
+2026-12-24 12:46:19,2026-12-24 12:45,0002_Index,Index & Options,NIFTY_25350_WAIT,25331.35,-0.76,0.85,25300.0,"SKIP TRADE (Pullback/Bounce Active (Spot ₹25,331 above 9/20 EMA or RSI rising +2.8) — PE paused)",25350.0,WAIT,146.27,117.02,223.19,256.67,
+2026-12-24 12:50:05,2026-12-24 12:50,0002_Index,Index & Options,NIFTY_25300_PE,25311.15,-0.84,0.85,25300.0,CONFIRMED BUY PUT (PE),25300.0,PE,131.45,105.16,208.37,239.63,
+2026-12-24 12:55:00,2026-12-24 12:55,0002_Index,Index & Options,NIFTY_25300_PE,25305.45,-0.86,0.85,25300.0,CONFIRMED BUY PUT (PE),25300.0,PE,135.03,108.02,211.95,243.74,
+2026-12-24 12:59:01,2026-12-24 12:55,0002_Index,Index & Options,NIFTY_25300_WAIT,25323.35,-0.79,0.85,25300.0,"SKIP TRADE (Pullback/Bounce Active (Spot ₹25,323 above 9/20 EMA or RSI rising +1.2) — PE paused)",25300.0,WAIT,126.31,101.05,203.23,233.71,
+2026-12-24 14:14:22,2026-12-24 14:10,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25300_WAIT,25278.55,-0.97,0.86,25300.0,SKIP TRADE (GUARDRAIL),25300.0,WAIT,155.15,124.12,201.7,256.0,"Near Downside Floor (16 pts above ₹25,262)"
