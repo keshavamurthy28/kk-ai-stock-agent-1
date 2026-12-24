@@ -24607,5 +24607,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "MUDRA #5 | Score 30.3 | RVOL 0.00x | Room +1.66%"
+  },
+  {
+    "trade_id": "PKL_20261224_1445_CNBC Top 20 Momentum_BEL.NS",
+    "recorded_at_ist": "2026-12-24 14:45:37",
+    "bucket_ist": "2026-12-24 14:45",
+    "source_page": "CNBC Top 20 Momentum",
+    "symbol": "BEL.NS",
+    "side": "SELL",
+    "qty": 65,
+    "entry": 410.4,
+    "sl": 396.86,
+    "t1": 424.76,
+    "t2": 438.31,
+    "last_observed_px": 410.4,
+    "max_seen_px": 410.4,
+    "min_seen_px": 410.4,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.32x | -3.20%"
   }
 ]
