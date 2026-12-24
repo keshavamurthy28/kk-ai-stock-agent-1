@@ -24469,5 +24469,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Smart Money Red #1 | \ud83d\udd3b Institutional Supply / Distribution | Flow \u20b9-57.82 Cr"
+  },
+  {
+    "trade_id": "PKL_20261224_1444_Night Before -> Morning Top 2_GRASIM.NS",
+    "recorded_at_ist": "2026-12-24 14:44:59",
+    "bucket_ist": "2026-12-24 14:44",
+    "source_page": "Night Before -> Morning Top 2",
+    "symbol": "GRASIM.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 3103.86,
+    "sl": 3066.39,
+    "t1": 3178.81,
+    "t2": 3231.89,
+    "last_observed_px": 3103.86,
+    "max_seen_px": 3103.86,
+    "min_seen_px": 3103.86,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 0.78x | Flow \u20b9+0.90 Cr"
   }
 ]
