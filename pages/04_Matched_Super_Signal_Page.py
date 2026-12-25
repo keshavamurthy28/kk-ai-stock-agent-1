@@ -429,5 +429,5 @@ end_of_page_auto_record("Matched_Super_Signal_Page")
 from utils.auto_end_recorder import publish_page_picks
 
 # Pass your page's DataFrame or list of stock/setup dicts if available, or None
-_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
+_page_data = next((_v for _v in (locals().get("picks_df"), locals().get("top_df"), locals().get("df"), locals().get("picks")) if _v is not None and (not hasattr(_v, "empty") or not _v.empty) and (hasattr(_v, "empty") or bool(_v))), None)
 publish_page_picks("04_Matched_Super_Signal_Page", _page_data)

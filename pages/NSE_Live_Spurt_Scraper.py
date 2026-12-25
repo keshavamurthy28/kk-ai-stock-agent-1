@@ -2,6 +2,7 @@ import datetime
 import pandas as pd
 import streamlit as st
 import yfinance as yf
+from utils.market_helpers import batch_download_ohlcv, extract_ticker_df
 
 st.set_page_config(page_title="NSE Live Spurt Scraper", layout="wide")
 
@@ -61,27 +62,16 @@ def fetch_live_spurt_scan(vol_threshold, gain_threshold):
   scraped_data = []
   ns_map = {f"{s}.NS": s for s in universe}
   try:
-    raw = yf.download(
-        list(ns_map.keys()),
-        period="5d",
-        group_by="ticker",
-        progress=False,
-        threads=True,
-    )
+    raw = batch_download_ohlcv(ns_map.keys(), period="5d")
   except Exception:
     return pd.DataFrame(scraped_data)
 
-  if raw is None or raw.empty:
+  if raw.empty:
     return pd.DataFrame(scraped_data)
 
   for yf_sym, symbol in ns_map.items():
     try:
-      if isinstance(raw.columns, pd.MultiIndex):
-        if yf_sym not in raw.columns.get_level_values(0):
-          continue
-        hist = raw[yf_sym].dropna(how="all").copy()
-      else:
-        hist = raw.dropna(how="all").copy()
+      hist = extract_ticker_df(raw, yf_sym)
 
       if hist.empty or len(hist) < 2:
         continue
@@ -167,3 +157,12 @@ st.info(
     " **% Gain** thresholds if you want to capture early accumulation before"
     " stocks hit extreme price bands."
 )
+
+try:
+  from utils.auto_end_recorder import end_of_page_auto_record, publish_page_picks
+
+  _page_data = df_spurts if isinstance(df_spurts, pd.DataFrame) and not df_spurts.empty else None
+  publish_page_picks("NSE_Live_Spurt_Scraper", _page_data)
+  end_of_page_auto_record("NSE_Live_Spurt_Scraper")
+except Exception:
+  pass

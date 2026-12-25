@@ -20,6 +20,12 @@ import requests
 from scipy.stats import norm
 import streamlit as st
 import yfinance as yf
+from utils.market_helpers import (
+    compute_adx as _compute_adx,
+    fetch_nse_json_direct as _fetch_nse_json_direct,
+    five_min_bucket as _five_min_bucket,
+    format_expiry_label as _format_expiry_label,
+)
 
 st.set_page_config(
     page_title="Index Options Alpha Sniper | Expert AI & SMC Guide",
@@ -105,22 +111,6 @@ def _last_weekday_of_month(year: int, month: int, target_weekday: int) -> date:
     last_day = next_month_first - timedelta(days=1)
     offset = (last_day.weekday() - target_weekday) % 7
     return last_day - timedelta(days=offset)
-
-
-def _format_expiry_label(exp_date: date, today_date: date, is_monthly: bool = False) -> str:
-    delta_days = (exp_date - today_date).days
-    date_str = exp_date.strftime("%d %b").lstrip("0")
-    if delta_days == 0:
-        rel = "Today"
-    elif delta_days == 1:
-        rel = "1 day"
-    elif delta_days < 14:
-        rel = f"{delta_days} days"
-    elif delta_days < 60:
-        rel = f"{max(2, round(delta_days / 7))} weeks"
-    else:
-        rel = f"{max(1, round(delta_days / 30))} months"
-    return f"{date_str} ({rel}{' Monthly' if is_monthly else ''})"
 
 
 @st.cache_data(ttl=300)
@@ -281,25 +271,6 @@ def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
         return None
 
 
-def _fetch_nse_json_direct() -> dict | None:
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-        "Referer": "https://www.nseindia.com/option-chain",
-    }
-    try:
-        sess = requests.Session()
-        sess.get("https://www.nseindia.com/option-chain", headers=headers, timeout=8)
-        resp = sess.get("https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY", headers=headers, timeout=10)
-        if resp.status_code == 200:
-            data = resp.json()
-            if isinstance(data, dict) and data.get("records", {}).get("data"):
-                return data
-    except Exception:
-        pass
-    return None
-
-
 @st.cache_data(ttl=20)
 def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
     oc_data = _fetch_nse_json_direct()
@@ -445,11 +416,6 @@ def _evaluate_session_guardrail(
     if dte == 0 and t >= dt_time(14, 30):
         return False, "Expiry-day late window (after 14:30 IST): extreme theta decay."
     return True, "Favorable intraday trend window."
-
-
-def _five_min_bucket(dt_ist: datetime) -> str:
-    floored_min = (dt_ist.minute // 5) * 5
-    return dt_ist.replace(minute=floored_min, second=0, microsecond=0).strftime("%Y-%m-%d %H:%M")
 
 
 def _load_tracker_df() -> pd.DataFrame:
@@ -653,20 +619,6 @@ selected_expiry_iso = label_to_iso[expiry_choice]
 selected_expiry_date = date.fromisoformat(selected_expiry_iso)
 dte_days = max(0, (selected_expiry_date - now_ist.date()).days)
 period_val, interval_val = {"5m (Quick Scalp)": ("2d", "5m"), "15m (Intraday)": ("5d", "15m"), "1h (Broader Move)": ("1mo", "1h")}[timeframe_choice]
-
-
-def _compute_adx(df: pd.DataFrame, period: int = 14) -> pd.Series:
-    high, low, close = df["High"], df["Low"], df["Close"]
-    plus_dm = high.diff().clip(lower=0)
-    minus_dm = (-low.diff()).clip(lower=0)
-    plus_dm = plus_dm.where(plus_dm > minus_dm, 0.0)
-    minus_dm = minus_dm.where(minus_dm > plus_dm, 0.0)
-    tr = pd.concat([(high - low), (high - close.shift(1)).abs(), (low - close.shift(1)).abs()], axis=1).max(axis=1)
-    atr = tr.ewm(alpha=1 / period, adjust=False).mean().replace(0, np.nan)
-    plus_di = 100 * (plus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr)
-    minus_di = 100 * (minus_dm.ewm(alpha=1 / period, adjust=False).mean() / atr)
-    dx = (100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)).fillna(0)
-    return dx.ewm(alpha=1 / period, adjust=False).mean()
 
 
 @st.cache_data(ttl=120)
@@ -1158,7 +1110,7 @@ else:
 from utils.auto_end_recorder import end_of_page_auto_record, publish_page_picks
 
 end_of_page_auto_record("Index_Options_Alpha_Sniper.py")
-_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
+_page_data = next((_v for _v in (locals().get("picks_df"), locals().get("top_df"), locals().get("df"), locals().get("picks")) if _v is not None and (not hasattr(_v, "empty") or not _v.empty) and (hasattr(_v, "empty") or bool(_v))), None)
 publish_page_picks("0001_Index_Options_Alpha_Sniper", _page_data)
 
 if auto_refresh:

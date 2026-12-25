@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 import yfinance as yf
+from utils.market_helpers import batch_download_ohlcv, extract_ticker_df
 
 # Page Configuration
 st.set_page_config(
@@ -207,15 +208,7 @@ if not df_holdings.empty:
       @st.cache_data(ttl=60, show_spinner=False)
       def fetch_portfolio_history(symbols):
         ns_syms = [f"{s}.NS" for s in symbols]
-        if not ns_syms:
-          return pd.DataFrame()
-        return yf.download(
-            ns_syms,
-            period="30d",
-            group_by="ticker",
-            progress=False,
-            threads=True,
-        )
+        return batch_download_ohlcv(ns_syms, period="30d")
 
       try:
         raw_hist = fetch_portfolio_history(tuple(dict.fromkeys(tickers)))
@@ -226,14 +219,7 @@ if not df_holdings.empty:
       for ticker in dict.fromkeys(tickers):
         yf_sym = f"{ticker}.NS"
         try:
-          if raw_hist is None or raw_hist.empty:
-            continue
-          if isinstance(raw_hist.columns, pd.MultiIndex):
-            if yf_sym not in raw_hist.columns.get_level_values(0):
-              continue
-            hist = raw_hist[yf_sym].dropna(how="all")
-          else:
-            hist = raw_hist.dropna(how="all")
+          hist = extract_ticker_df(raw_hist, yf_sym)
           if not hist.empty:
             ltp = float(hist["Close"].iloc[-1])
             ema_fast = hist["Close"].ewm(span=fast_ema).mean().iloc[-1]

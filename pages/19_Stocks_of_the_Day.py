@@ -381,3 +381,12 @@ else:
       "Please enter a valid stock ticker symbol or select a different"
       " timeframe."
   )
+
+try:
+  from utils.auto_end_recorder import end_of_page_auto_record, publish_page_picks
+
+  _page_data = df.tail(20) if "df" in locals() and isinstance(df, pd.DataFrame) and not df.empty else None
+  publish_page_picks("19_Stocks_of_the_Day", _page_data)
+  end_of_page_auto_record("19_Stocks_of_the_Day")
+except Exception:
+  pass

@@ -217,7 +217,7 @@ with col_a:
         )
         _safe_page_link("pages/05_PRIME_2-5_INTRADAY_SNIPER.py", "Open PRIME Intraday Sniper", "🎯")
         _safe_page_link("pages/04_Matched_Super_Signal_Page.py", "Open Matched Super Signal", "⚡")
-        _safe_page_link("pages/Bearish.py", "Open Bearish Short Terminal", "🔻")
+        _safe_page_link("pages/06_Bearish.py", "Open Bearish Short Terminal", "🔻")
 
 with col_b:
     with st.container(border=True):
@@ -228,8 +228,8 @@ with col_b:
             "- **MUDRA Advance Callouts:** Multi-factor swing & intraday execution setups."
         )
         _safe_page_link("pages/02_Smart_Money_Pulse.py", "Open Smart Money Pulse", "🌊")
-        _safe_page_link("pages/01_Sector_Rotation_Scanner.py", "Open Sector Rotation Scanner", "🗺️")
-        _safe_page_link("pages/MUDRA_Rendezvous_Callout_Terminal.py", "Open MUDRA Callout Terminal", "💎")
+        _safe_page_link("pages/02_Sector_Rotation_Scanner.py", "Open Sector Rotation Scanner", "🗺️")
+        _safe_page_link("pages/05_MUDRA_Rendezvous_Callout_Terminal.py", "Open MUDRA Callout Terminal", "💎")
 
 with col_c:
     with st.container(border=True):

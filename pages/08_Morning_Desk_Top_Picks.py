@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 import yfinance as yf
+from utils.market_helpers import batch_download_ohlcv, extract_ticker_df
 
 st.set_page_config(
     page_title="Morning Desk & CNBC Panel Live Picks", layout="wide"
@@ -40,27 +41,16 @@ def fetch_morning_desk_picks():
 
   ns_map = {f"{s}.NS": s for s in tickers}
   try:
-    raw = yf.download(
-        list(ns_map.keys()),
-        period="15d",
-        group_by="ticker",
-        progress=False,
-        threads=True,
-    )
+    raw = batch_download_ohlcv(ns_map.keys(), period="15d")
   except Exception:
     return pd.DataFrame(desk_data)
 
-  if raw is None or raw.empty:
+  if raw.empty:
     return pd.DataFrame(desk_data)
 
   for yf_sym, symbol in ns_map.items():
     try:
-      if isinstance(raw.columns, pd.MultiIndex):
-        if yf_sym not in raw.columns.get_level_values(0):
-          continue
-        hist = raw[yf_sym].dropna(how="all").copy()
-      else:
-        hist = raw.dropna(how="all").copy()
+      hist = extract_ticker_df(raw, yf_sym)
 
       if hist.empty or len(hist) < 5:
         continue
@@ -221,5 +211,5 @@ else:
 from utils.auto_end_recorder import publish_page_picks
 
 # Pass your page's DataFrame or list of stock/setup dicts if available, or None
-_page_data = locals().get("picks_df") or locals().get("top_df") or locals().get("df") or locals().get("picks")
+_page_data = next((_v for _v in (locals().get("picks_df"), locals().get("top_df"), locals().get("df"), locals().get("picks")) if _v is not None and (not hasattr(_v, "empty") or not _v.empty) and (hasattr(_v, "empty") or bool(_v))), None)
 publish_page_picks("08_Morning_Desk_Top_Picks", _page_data)
