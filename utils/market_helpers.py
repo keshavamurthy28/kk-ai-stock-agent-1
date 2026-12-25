@@ -15,6 +15,31 @@ import requests
 import yfinance as yf
 
 
+NSE_TRADING_HOLIDAYS_2026: set[date] = {
+    date(2026, 1, 15),
+    date(2026, 1, 26),
+    date(2026, 3, 3),
+    date(2026, 3, 26),
+    date(2026, 3, 31),
+    date(2026, 4, 3),
+    date(2026, 4, 14),
+    date(2026, 5, 1),
+    date(2026, 5, 28),
+    date(2026, 6, 26),
+    date(2026, 9, 14),
+    date(2026, 10, 2),
+    date(2026, 10, 20),
+    date(2026, 11, 10),
+    date(2026, 11, 24),
+    date(2026, 12, 25),
+}
+
+
+def is_nse_trading_day(d: date) -> bool:
+    """Return True if the date is a weekday and not an NSE holiday."""
+    return d.weekday() < 5 and d not in NSE_TRADING_HOLIDAYS_2026
+
+
 NSE_OPTION_CHAIN_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -30,19 +55,27 @@ def batch_download_ohlcv(
     period: str = "30d",
     interval: str = "1d",
     threads: bool = True,
+    start: date | datetime | str | None = None,
+    end: date | datetime | str | None = None,
 ) -> pd.DataFrame:
     """Download OHLCV data for multiple Yahoo Finance symbols in one call."""
     unique_syms = list(dict.fromkeys(s for s in symbols if s))
     if not unique_syms:
         return pd.DataFrame()
-    raw = yf.download(
-        unique_syms,
-        period=period,
-        interval=interval,
-        group_by="ticker",
-        progress=False,
-        threads=threads,
-    )
+    kwargs: dict = {
+        "interval": interval,
+        "group_by": "ticker",
+        "progress": False,
+        "threads": threads,
+    }
+    if start is not None or end is not None:
+        if start is not None:
+            kwargs["start"] = start
+        if end is not None:
+            kwargs["end"] = end
+    else:
+        kwargs["period"] = period
+    raw = yf.download(unique_syms, **kwargs)
     return raw if raw is not None else pd.DataFrame()
 
 

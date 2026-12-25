@@ -25,7 +25,7 @@ from utils.auto_end_recorder import (
     end_of_page_auto_record,
     evaluate_target_progress,
 )
-from utils.market_helpers import batch_download_ohlcv, extract_ticker_df
+from utils.market_helpers import batch_download_ohlcv, extract_ticker_df, is_nse_trading_day
 from utils.pick_ledger import load_ledger as load_pick_click_ledger
 
 st.set_page_config(
@@ -45,7 +45,7 @@ def _now_ist() -> datetime:
 
 
 def _is_market_open_ist(dt_ist: datetime) -> bool:
-    return dt_ist.weekday() < 5 and dt_time(9, 15) <= dt_ist.time() <= dt_time(15, 30)
+    return is_nse_trading_day(dt_ist.date()) and dt_time(9, 15) <= dt_ist.time() <= dt_time(15, 30)
 
 
 def _is_valid_market_ts(ts_raw: str) -> bool:
@@ -1294,8 +1294,42 @@ with tab_ledger:
         st.caption(
             f"Showing **{len(filtered_ledger)} of {len(ledger_df)}** rows • "
             f"T1 Hits: **{f_t1_hits}** • T2 Hits: **{f_t2_hits}** • SL Hits: **{f_sl_hits}** • "
-            f"Filtered Realized PnL: **₹{f_realized:+,.2f}** • 💡 *Tick 'Remove?' on any row below to manually delete it.*"
+            f"Filtered Realized PnL: **₹{f_realized:+,.2f}** • 💡 *Tick 'Remove?' on any row below or use 1-click delete.*"
         )
+
+        # 1-Click Quick-Delete Bar right in Live Ledger (no tab switching needed)
+        has_active_filter = any([f_pages, f_dates, f_symbols, f_holds, f_outcomes, f_statuses])
+        closed_mkt_cnt = int((~ledger_df["In_Mkt_Hrs"]).sum())
+        qd1, qd2 = st.columns(2)
+        with qd1:
+            if st.button(
+                f"🗑️ Delete Filtered Rows ({len(filtered_ledger)})",
+                disabled=(not has_active_filter or filtered_ledger.empty),
+                help="Select any Date / Page / Symbol / Status filter above, then click here to delete all matching rows in 1 click.",
+                use_container_width=True,
+                key="quick_del_filtered",
+            ):
+                drop_ids = set(filtered_ledger["trade_id"].astype(str).tolist())
+                trades = [t for t in trades if str(t.get("trade_id", "")) not in drop_ids]
+                _save_ledger_trades(trades, f"Delete {len(drop_ids)} filtered ledger rows")
+                st.success(f"Deleted {len(drop_ids)} filtered rows and synced to GitHub.")
+                st.rerun()
+        with qd2:
+            if st.button(
+                f"🗑️ Delete Closed-Market / Holiday Rows ({closed_mkt_cnt})",
+                type="primary" if closed_mkt_cnt > 0 else "secondary",
+                disabled=(closed_mkt_cnt == 0),
+                help="Removes rows recorded on NSE holidays (e.g. Dec 25), weekends, or outside 9:15 AM–3:30 PM IST.",
+                use_container_width=True,
+                key="quick_del_holiday",
+            ):
+                keep_ids = set(ledger_df[ledger_df["In_Mkt_Hrs"]]["trade_id"].astype(str).tolist())
+                before_n = len(trades)
+                trades = [t for t in trades if str(t.get("trade_id", "")) in keep_ids]
+                removed_n = before_n - len(trades)
+                _save_ledger_trades(trades, f"Clean {removed_n} holiday/after-hours rows")
+                st.success(f"Deleted {removed_n} closed-market/holiday rows and synced to GitHub.")
+                st.rerun()
 
         cols_show = [
             "#", "Time (IST)", "Cleared At (IST)", "Hold Duration", "Date", "Page", "Symbol",

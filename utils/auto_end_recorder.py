@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from utils.market_helpers import five_min_bucket
+from utils.market_helpers import five_min_bucket, is_nse_trading_day
 
 IST_ZONE = ZoneInfo("Asia/Kolkata")
 LEDGER_JSON_PATH = Path("data/profit_analyser_ledger.json")
@@ -51,13 +51,13 @@ def _now_ist() -> datetime:
 
 
 def _is_market_open_ist(dt_ist: datetime | None = None) -> bool:
-    """Returns True strictly during NSE market hours: Mon-Fri, 09:15 AM to 03:30 PM IST."""
+    """Returns True strictly during NSE market hours: trading day, 09:15 AM to 03:30 PM IST."""
     dt = dt_ist or _now_ist()
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=IST_ZONE)
     else:
         dt = dt.astimezone(IST_ZONE)
-    return dt.weekday() < 5 and dt_time(9, 15) <= dt.time() <= dt_time(15, 30)
+    return is_nse_trading_day(dt.date()) and dt_time(9, 15) <= dt.time() <= dt_time(15, 30)
 
 
 def _is_valid_market_ts(ts_raw: Any) -> bool:
