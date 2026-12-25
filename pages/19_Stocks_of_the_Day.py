@@ -145,7 +145,7 @@ def load_data(ticker, period, interval):
         )
 
     return df
-  except:
+  except Exception:
     return pd.DataFrame()
 
 

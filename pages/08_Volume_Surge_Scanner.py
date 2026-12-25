@@ -178,11 +178,29 @@ def fetch_volume_surge_scan(universe_name, threshold):
         ]
 
     surge_results = []
+    ns_map = {f"{s}.NS": s for s in tickers}
+    try:
+        raw = yf.download(
+            list(ns_map.keys()),
+            period="30d",
+            group_by="ticker",
+            progress=False,
+            threads=True,
+        )
+    except Exception:
+        return pd.DataFrame(surge_results)
 
-    for symbol in tickers:
+    if raw is None or raw.empty:
+        return pd.DataFrame(surge_results)
+
+    for yf_sym, symbol in ns_map.items():
         try:
-            ticker = yf.Ticker(f"{symbol}.NS")
-            hist = ticker.history(period="30d")
+            if isinstance(raw.columns, pd.MultiIndex):
+                if yf_sym not in raw.columns.get_level_values(0):
+                    continue
+                hist = raw[yf_sym].dropna(how="all").copy()
+            else:
+                hist = raw.dropna(how="all").copy()
 
             if hist.empty or len(hist) < 10:
                 continue

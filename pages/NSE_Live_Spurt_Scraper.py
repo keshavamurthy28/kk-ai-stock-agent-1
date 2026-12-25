@@ -59,11 +59,29 @@ def fetch_live_spurt_scan(vol_threshold, gain_threshold):
   ]
 
   scraped_data = []
+  ns_map = {f"{s}.NS": s for s in universe}
+  try:
+    raw = yf.download(
+        list(ns_map.keys()),
+        period="5d",
+        group_by="ticker",
+        progress=False,
+        threads=True,
+    )
+  except Exception:
+    return pd.DataFrame(scraped_data)
 
-  for symbol in universe:
+  if raw is None or raw.empty:
+    return pd.DataFrame(scraped_data)
+
+  for yf_sym, symbol in ns_map.items():
     try:
-      ticker = yf.Ticker(f"{symbol}.NS")
-      hist = ticker.history(period="5d")
+      if isinstance(raw.columns, pd.MultiIndex):
+        if yf_sym not in raw.columns.get_level_values(0):
+          continue
+        hist = raw[yf_sym].dropna(how="all").copy()
+      else:
+        hist = raw.dropna(how="all").copy()
 
       if hist.empty or len(hist) < 2:
         continue
@@ -73,6 +91,8 @@ def fetch_live_spurt_scan(vol_threshold, gain_threshold):
 
       ltp = float(latest["Close"])
       prev_close = float(prev["Close"])
+      if prev_close <= 0 or pd.isna(ltp) or pd.isna(prev_close):
+        continue
       change_pct = ((ltp - prev_close) / prev_close) * 100
 
       # Compute volume spurt vs 4-day average volume

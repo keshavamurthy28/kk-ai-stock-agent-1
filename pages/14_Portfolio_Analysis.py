@@ -198,10 +198,42 @@ if not df_holdings.empty:
     )
 
     if inst_col:
-      for _, row in df_holdings.iterrows():
-        ticker = str(row[inst_col]).strip()
+      tickers = [
+          str(row[inst_col]).strip()
+          for _, row in df_holdings.iterrows()
+          if str(row[inst_col]).strip()
+      ]
+
+      @st.cache_data(ttl=60, show_spinner=False)
+      def fetch_portfolio_history(symbols):
+        ns_syms = [f"{s}.NS" for s in symbols]
+        if not ns_syms:
+          return pd.DataFrame()
+        return yf.download(
+            ns_syms,
+            period="30d",
+            group_by="ticker",
+            progress=False,
+            threads=True,
+        )
+
+      try:
+        raw_hist = fetch_portfolio_history(tuple(dict.fromkeys(tickers)))
+      except Exception as e:
+        raw_hist = pd.DataFrame()
+        st.warning(f"Failed to fetch portfolio history: {e}")
+
+      for ticker in dict.fromkeys(tickers):
+        yf_sym = f"{ticker}.NS"
         try:
-          hist = yf.Ticker(f"{ticker}.NS").history(period="30d")
+          if raw_hist is None or raw_hist.empty:
+            continue
+          if isinstance(raw_hist.columns, pd.MultiIndex):
+            if yf_sym not in raw_hist.columns.get_level_values(0):
+              continue
+            hist = raw_hist[yf_sym].dropna(how="all")
+          else:
+            hist = raw_hist.dropna(how="all")
           if not hist.empty:
             ltp = float(hist["Close"].iloc[-1])
             ema_fast = hist["Close"].ewm(span=fast_ema).mean().iloc[-1]
