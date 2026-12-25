@@ -12,6 +12,8 @@ import pandas as pd
 import requests
 import streamlit as st
 
+from utils.market_helpers import five_min_bucket
+
 IST_ZONE = ZoneInfo("Asia/Kolkata")
 LEDGER_JSON_PATH = Path("data/profit_analyser_ledger.json")
 TRACKER_CSV_PATH = Path("data/market_tracker_log.csv")
@@ -213,15 +215,60 @@ def purge_after_hours_tracker_rows() -> int:
     return removed_n
 
 
+def _bucket_dedup_key(item: dict[str, Any]) -> tuple[str, str, str, str] | None:
+    """Returns (5m_bucket_ist, canonical_page, symbol, side) for time-window dedup."""
+    tid = str(item.get("trade_id") or "").strip()
+    if tid.startswith(("MAN_", "IMP_")):
+        return None
+    sym = str(item.get("symbol") or "").strip().upper()
+    pg = canonical_page_name(str(item.get("source_page") or ""))
+    side = str(item.get("side") or "BUY").strip().upper()
+    ts_raw = str(item.get("bucket_ist") or item.get("recorded_at_ist") or "").replace(" IST", "").strip()
+    ts = pd.to_datetime(ts_raw, errors="coerce")
+    if pd.isna(ts) or not sym:
+        return None
+    dt_ist = ts.tz_localize(IST_ZONE) if ts.tzinfo is None else ts.tz_convert(IST_ZONE)
+    return (five_min_bucket(dt_ist), pg, sym, side)
+
+
+def deduplicate_trades_by_bucket(trades: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """Keeps distinct time-bucket triggers while collapsing same-5m-window duplicates."""
+    kept: list[dict[str, Any]] = []
+    seen_buckets: dict[tuple[str, str, str, str], int] = {}
+    closed_set = {"T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "EOD_CLOSED", "SKIPPED"}
+
+    for item in trades:
+        bkey = _bucket_dedup_key(item)
+        if bkey is None:
+            kept.append(item)
+            continue
+        if bkey not in seen_buckets:
+            seen_buckets[bkey] = len(kept)
+            kept.append(item)
+        else:
+            idx = seen_buckets[bkey]
+            curr_st = str(kept[idx].get("status", "")).upper()
+            new_st = str(item.get("status", "")).upper()
+            if curr_st not in closed_set and new_st in closed_set:
+                kept[idx] = item
+
+    removed = len(trades) - len(kept)
+    return kept, removed
+
+
 def _merge_trades_by_id(
     existing: list[dict[str, Any]],
     incoming: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     by_id: dict[str, dict[str, Any]] = {}
+    bucket_to_id: dict[tuple[str, str, str, str], str] = {}
     for item in existing:
         tid = str(item.get("trade_id") or "").strip()
         if tid:
             by_id[tid] = dict(item)
+            bkey = _bucket_dedup_key(item)
+            if bkey is not None and bkey not in bucket_to_id:
+                bucket_to_id[bkey] = tid
 
     only_mkt = bool(st.session_state.get("only_market_hours_ledger", True))
 
@@ -229,10 +276,12 @@ def _merge_trades_by_id(
         tid = str(item.get("trade_id") or "").strip()
         if not tid:
             continue
-        if tid in by_id:
+        bkey = _bucket_dedup_key(item)
+        matched_tid = tid if tid in by_id else (bucket_to_id.get(bkey) if bkey is not None else None)
+        if matched_tid and matched_tid in by_id:
             # Preserve existing outcome/status if already closed or updated
-            curr = by_id[tid]
-            if str(curr.get("status", "")).upper() in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "SKIPPED"):
+            curr = by_id[matched_tid]
+            if str(curr.get("status", "")).upper() in ("T1_HIT", "T2_HIT", "SL_HIT", "TIME_EXIT", "EOD_CLOSED", "SKIPPED"):
                 continue
             for k, v in item.items():
                 if curr.get(k) in (None, "", 0, 0.0) and v not in (None, "", 0, 0.0):
@@ -243,6 +292,8 @@ def _merge_trades_by_id(
             if only_mkt and not tid.startswith(("MAN_", "IMP_")) and not _is_valid_market_ts(ts_check):
                 continue
             by_id[tid] = dict(item)
+            if bkey is not None:
+                bucket_to_id[bkey] = tid
 
     merged = list(by_id.values())
     merged.sort(key=lambda x: str(x.get("recorded_at_ist", "")), reverse=True)
