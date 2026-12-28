@@ -29217,5 +29217,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "\ud83d\udfe2 Smart Inflow + Trend Aligned | Coil 0.78x | Flow \u20b9+1.96 Cr"
+  },
+  {
+    "trade_id": "PKL_20261228_0906_Matched Super Signal (Top 2)_BELRISE.NS",
+    "recorded_at_ist": "2026-12-28 09:06:51",
+    "bucket_ist": "2026-12-28 09:06",
+    "source_page": "Matched Super Signal (Top 2)",
+    "symbol": "BELRISE.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 292.28,
+    "sl": 285.85,
+    "t1": 301.92,
+    "t2": 306.43,
+    "last_observed_px": 292.28,
+    "max_seen_px": 292.28,
+    "min_seen_px": 292.28,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udfe2 NIGHT-BEFORE TRIGGERED | 20D Breakout + EMA20/50 Stack + 1.53x RVOL"
   }
 ]
