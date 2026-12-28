@@ -29401,5 +29401,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Bearish Top #2 | Alpha 4.01 | RVOL 4.57x"
+  },
+  {
+    "trade_id": "PKL_20261228_0907_CNBC Top 20 Momentum_BEL.NS",
+    "recorded_at_ist": "2026-12-28 09:07:23",
+    "bucket_ist": "2026-12-28 09:07",
+    "source_page": "CNBC Top 20 Momentum",
+    "symbol": "BEL.NS",
+    "side": "SELL",
+    "qty": 65,
+    "entry": 412.4,
+    "sl": 398.79,
+    "t1": 426.83,
+    "t2": 440.44,
+    "last_observed_px": 412.4,
+    "max_seen_px": 412.4,
+    "min_seen_px": 412.4,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "Broad NSE Liquid F&O Universe (Top 50+) | Vol 1.6x | -2.72%"
   }
 ]
