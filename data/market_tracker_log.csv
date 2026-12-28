@@ -1268,3 +1268,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2026-12-28 10:31:24,2026-12-28 10:30,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25300_CE,25313.75,0.13,0.86,25300.0,BUY CALL (CE),25300.0,CE,79.26,63.41,103.04,130.78,"Near Upside Ceiling (35 pts below ₹25,348)"
 2026-12-28 10:35:34,2026-12-28 10:35,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25300_CE,25306.9,0.1,0.86,25300.0,BUY CALL (CE),25300.0,CE,75.38,60.3,97.99,124.38,"Near Upside Ceiling (11 pts below ₹25,318)"
 2026-12-28 10:40:46,2026-12-28 10:40,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25300_CE,25323.1,0.17,0.86,25300.0,BUY CALL (CE),25300.0,CE,84.38,67.5,109.69,139.23,"Near Upside Ceiling (25 pts below ₹25,348)"
+2026-12-28 10:43:55,2026-12-28 10:40,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25350_CE,25325.6,0.18,0.86,25300.0,BUY CALL (CE),25350.0,CE,60.29,48.23,78.38,99.48,"Near Upside Ceiling (23 pts below ₹25,348)"
