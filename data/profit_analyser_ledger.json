@@ -17,10 +17,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 79.54,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -41,10 +41,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 78.96,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -65,10 +65,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 79.29,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -89,10 +89,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 76.2,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -113,10 +113,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 76.49,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -137,10 +137,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 78.73,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -161,10 +161,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 79.45,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -185,10 +185,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 78.8,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -209,10 +209,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 84.39,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -233,10 +233,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 61.41,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -257,10 +257,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 63.0,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -281,10 +281,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 79.66,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -305,10 +305,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 78.93,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -329,10 +329,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 75.43,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -353,10 +353,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 74.7,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -377,10 +377,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 78.13,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -401,10 +401,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 79.91,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -425,10 +425,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 76.55,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -449,10 +449,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 78.85,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -473,10 +473,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 63.69,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -497,10 +497,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 66.26,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -521,10 +521,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 78.43,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -545,10 +545,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 75.58,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -569,10 +569,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 77.63,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -593,10 +593,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 73.99,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -617,10 +617,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 70.56,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -641,10 +641,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 81.03,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -665,10 +665,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 79.33,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -689,10 +689,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 69.62,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -713,10 +713,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 70.24,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -737,10 +737,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 60.86,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -761,10 +761,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 60.29,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -785,10 +785,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 84.38,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -809,10 +809,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 75.38,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -833,10 +833,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 79.26,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0001_Index_Options_Alpha_Sniper"
   },
   {
@@ -857,10 +857,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 65.42,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0002_Index"
   },
   {
@@ -881,10 +881,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 63.45,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0002_Index"
   },
   {
@@ -905,10 +905,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 73.99,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0002_Index"
   },
   {
@@ -929,10 +929,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 51.81,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0002_Index"
   },
   {
@@ -953,10 +953,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 74.88,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0002_Index"
   },
   {
@@ -977,10 +977,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 74.88,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0002_Index"
   },
   {
@@ -1001,10 +1001,10 @@
     "t1_hit": false,
     "t2_hit": false,
     "sl_hit": false,
-    "target_status": "PENDING_TARGET",
-    "status": "AUTO_TRACKED",
-    "exit_price": null,
-    "cleared_at_ist": null,
+    "target_status": "EOD_UNHIT_CLOSED",
+    "status": "EOD_CLOSED",
+    "exit_price": 81.18,
+    "cleared_at_ist": "2026-12-30 09:14:23",
     "notes": "Auto-captured from 0002_Index"
   },
   {
