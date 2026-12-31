@@ -31694,5 +31694,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Smart Money Red #1 | \ud83d\udcc9 Sector Outflow / Long Unwinding | Flow \u20b9-6.75 Cr"
+  },
+  {
+    "trade_id": "PKL_20261231_1109_Matched Super Signal (Top 2)_BSE.NS",
+    "recorded_at_ist": "2026-12-31 11:09:47",
+    "bucket_ist": "2026-12-31 11:09",
+    "source_page": "Matched Super Signal (Top 2)",
+    "symbol": "BSE.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 4085.06,
+    "sl": 4036.04,
+    "t1": 4158.59,
+    "t2": 4192.9,
+    "last_observed_px": 4085.06,
+    "max_seen_px": 4085.06,
+    "min_seen_px": 4085.06,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udd35 FRESH INTRADAY BREAKOUT | Controlled Momentum (+3.83%) + 1.48x RVOL"
   }
 ]
