@@ -1,0 +1,53 @@
+name: Morning Auto-Record App & Profit Analyser (IST)
+
+on:
+  schedule:
+    # 03:55 UTC = 09:25 AM IST, 04:10 UTC = 09:40 AM IST (Monday to Friday)
+    - cron: "55 3 * * 1-5"
+    - cron: "10 4 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force_outside_hours:
+        description: "Run outside 09:15-15:30 IST for testing"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+jobs:
+  morning-auto-record:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --quiet numpy pandas yfinance
+
+      - name: Run headless morning auto-recorder
+        env:
+          FORCE_OUTSIDE_HOURS: ${{ github.event.inputs.force_outside_hours || 'false' }}
+        run: |
+          python scripts/morning_auto_record.py
+
+      - name: Commit and push morning picks to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/profit_analyser_ledger.json data/market_tracker_log.csv
+          if ! git diff --staged --quiet; then
+            git commit -m "Auto morning record: App & Profit Analyser [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "No new morning picks to commit."
+          fi

@@ -618,6 +618,54 @@ def _compute_projected_t2_pnl_rs(trade: dict[str, Any]) -> float:
     return 0.0
 
 
+def _compute_target_running_label(
+    entry: float,
+    sl: float,
+    t1: float,
+    t2: float,
+    latest: float,
+    side: str,
+    t1_hit: bool,
+    t2_hit: bool,
+    sl_hit: bool,
+) -> str:
+    """Returns a human-readable progress string showing where price is running vs SL/T1/T2."""
+    if t2_hit:
+        return "🎯 T2 Hit (100%)"
+    if sl_hit:
+        return "🛑 SL Hit"
+
+    is_short = "SELL" in side.upper() or "SHORT" in side.upper()
+    if t1_hit:
+        if t2 > 0 and t1 > 0 and t2 != t1:
+            span = (t1 - t2) if is_short else (t2 - t1)
+            prog = (t1 - latest) if is_short else (latest - t1)
+            if span > 0:
+                pct_t2 = max(0.0, min(100.0, (prog / span) * 100.0))
+                return f"✅ T1 Hit → {pct_t2:.0f}% to T2"
+        return "✅ T1 Hit"
+
+    if entry <= 0 or latest <= 0:
+        return "⚪ N/A"
+
+    if not is_short:
+        if latest >= entry and t1 > entry:
+            pct = min(100.0, ((latest - entry) / (t1 - entry)) * 100.0)
+            return f"🟢 {pct:.0f}% to T1 (₹{max(0.0, t1 - latest):.2f} left)"
+        if latest < entry and sl > 0 and entry > sl:
+            pct_sl = min(100.0, ((entry - latest) / (entry - sl)) * 100.0)
+            return f"🟠 {pct_sl:.0f}% to SL (₹{max(0.0, latest - sl):.2f} buf)"
+        return "⚪ At Entry"
+
+    if latest <= entry and t1 > 0 and entry > t1:
+        pct = min(100.0, ((entry - latest) / (entry - t1)) * 100.0)
+        return f"🟢 {pct:.0f}% to T1 (₹{max(0.0, latest - t1):.2f} left)"
+    if latest > entry and sl > entry:
+        pct_sl = min(100.0, ((latest - entry) / (sl - entry)) * 100.0)
+        return f"🟠 {pct_sl:.0f}% to SL (₹{max(0.0, sl - latest):.2f} buf)"
+    return "⚪ At Entry"
+
+
 def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
     if not trades:
         return pd.DataFrame()
@@ -675,7 +723,22 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             outcome_label = "PENDING"
 
         entry_val = _safe_float(t.get("entry"), 0.0)
+        sl_val = _safe_float(t.get("sl"), 0.0)
+        t1_val = _safe_float(t.get("t1"), 0.0)
+        t2_val = _safe_float(t.get("t2"), 0.0)
+        side_val = str(t.get("side", "BUY"))
         latest_val = _safe_float(t.get("last_observed_px") or t.get("exit_price") or entry_val, entry_val)
+        target_running = _compute_target_running_label(
+            entry=entry_val,
+            sl=sl_val,
+            t1=t1_val,
+            t2=t2_val,
+            latest=latest_val,
+            side=side_val,
+            t1_hit=t1_hit,
+            t2_hit=t2_hit,
+            sl_hit=sl_hit,
+        )
 
         rows.append({
             "#": idx,
@@ -694,13 +757,14 @@ def _build_ledger_df(trades: list[dict[str, Any]]) -> pd.DataFrame:
             "Year": year_str,
             "Page": canonical_page_name(str(t.get("source_page") or t.get("page") or "Unknown")),
             "Symbol": str(t.get("symbol", "")),
-            "Side": str(t.get("side", "BUY")),
+            "Side": side_val,
             "Qty": _safe_int(t.get("qty"), LOT_SIZE),
             "Entry": entry_val,
-            "SL": _safe_float(t.get("sl"), 0.0),
-            "T1": _safe_float(t.get("t1"), 0.0),
-            "T2": _safe_float(t.get("t2"), 0.0),
+            "SL": sl_val,
+            "T1": t1_val,
+            "T2": t2_val,
             "Latest Px": latest_val,
+            "Target Running": target_running,
             "T1_Hit": t1_hit,
             "T2_Hit": t2_hit,
             "SL_Hit": sl_hit,
@@ -759,7 +823,7 @@ def _build_excel_bytes(ledger_df: pd.DataFrame, tracker_df: pd.DataFrame) -> byt
             pd.DataFrame(columns=[
                 "Date (IST)", "Time (IST)", "Cleared At (IST)", "Hold Duration", "Session", "Week", "Month",
                 "Source Page", "Symbol", "Side", "Qty", "Entry (₹)", "Stop-Loss (₹)", "Target 1 (₹)", "Target 2 (₹)",
-                "Latest / Exit Px", "Target Outcome", "Status", "T1 Hit?", "T2 Hit?", "SL Hit?",
+                "Latest / Exit Px", "Target Running", "Target Outcome", "Status", "T1 Hit?", "T2 Hit?", "SL Hit?",
                 "Realized PnL (₹)", "Proj T1 PnL (₹)", "Proj T2 PnL (₹)", "Notes"
             ]).to_excel(writer, sheet_name="Master_Ledger", index=False)
         else:
@@ -780,6 +844,7 @@ def _build_excel_bytes(ledger_df: pd.DataFrame, tracker_df: pd.DataFrame) -> byt
                 "Target 1 (₹)": ledger_df["T1"],
                 "Target 2 (₹)": ledger_df["T2"],
                 "Latest / Exit Px": ledger_df["Latest Px"],
+                "Target Running": ledger_df["Target Running"],
                 "Target Outcome": ledger_df["Target Outcome"],
                 "Status": ledger_df["Status"],
                 "T1 Hit?": ledger_df["T1_Hit"].astype(int),
@@ -1333,7 +1398,7 @@ with tab_ledger:
 
         cols_show = [
             "#", "Time (IST)", "Cleared At (IST)", "Hold Duration", "Date", "Page", "Symbol",
-            "Entry", "SL", "T1", "T2", "Latest Px", "Target Outcome", "Status",
+            "Entry", "SL", "T1", "T2", "Latest Px", "Target Running", "Target Outcome", "Status",
             "Realized PnL (₹)", "Proj T1 PnL (₹)", "Notes"
         ]
         editable_df = filtered_ledger[["trade_id"] + cols_show].copy()
