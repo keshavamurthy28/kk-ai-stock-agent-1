@@ -295,7 +295,8 @@ def run_morning_auto_record(force_outside_hours: bool = False) -> int:
 
     candidates: list[dict[str, Any]] = []
 
-    for pick in _scan_morning_equities(top_n=5):
+    morning_equities = _scan_morning_equities(top_n=5)
+    for pick in morning_equities:
         candidates.append(
             {
                 "source_page": "App_And_Profit_Analyser",
@@ -307,6 +308,24 @@ def run_morning_auto_record(force_outside_hours: bool = False) -> int:
                 "t2": pick["t2"],
                 "notes": (
                     f"Morning auto-record | Score {pick['score']}/5 | "
+                    f"RSI {pick['rsi']} | RVOL {pick['vol_ratio']}x"
+                ),
+            }
+        )
+
+    for pick in [p for p in morning_equities if p["side"] == "BUY"][:2]:
+        entry_p = float(pick["entry"])
+        candidates.append(
+            {
+                "source_page": "0003_Top_2_Stocks_5Pct_Sniper",
+                "symbol": pick["symbol"],
+                "side": "BUY",
+                "entry": entry_p,
+                "sl": round(entry_p * 0.985, 2),
+                "t1": round(entry_p * 1.025, 2),
+                "t2": round(entry_p * 1.050, 2),
+                "notes": (
+                    f"Top 2 5% Sniper (Morning) | Score {pick['score']}/5 | "
                     f"RSI {pick['rsi']} | RVOL {pick['vol_ratio']}x"
                 ),
             }

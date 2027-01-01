@@ -13,11 +13,18 @@ from plotly.subplots import make_subplots
 import pytz
 import streamlit as st
 import yfinance as yf
-from utils.auto_end_recorder import end_of_page_auto_record, publish_page_picks
+from utils.auto_end_recorder import (
+    _load_ledger_trades,
+    _merge_trades_by_id,
+    _save_ledger_trades,
+    end_of_page_auto_record,
+    publish_page_picks,
+)
 from utils.market_helpers import (
     batch_download_ohlcv,
     compute_adx,
     extract_ticker_df,
+    five_min_bucket,
 )
 
 st.set_page_config(
@@ -306,13 +313,16 @@ with h2:
 
 st.markdown("---")
 
-c1, c2, c3 = st.columns(3)
+c1, c2, c3, c4 = st.columns([1.2, 1.0, 1.2, 0.9])
 with c1:
     capital_per_stock = st.number_input("💰 Capital Per Stock (₹)", min_value=5000, max_value=5000000, value=50000, step=5000)
 with c2:
     target_pct_in = st.number_input("🎯 Profit Goal (%)", min_value=2.0, max_value=10.0, value=5.0, step=0.5)
 with c3:
     min_score_in = st.slider("🛡️ Minimum AI Conviction Score", min_value=45, max_value=85, value=60, step=5)
+with c4:
+    st.markdown("<br>", unsafe_allow_html=True)
+    force_record_outside = st.checkbox("Test ledger log outside hours", value=False)
 
 with st.spinner("Analyzing 5m intraday + 1d daily structure across liquid NSE leaders..."):
     scan_res = scan_top_2_stocks_for_5pct(target_pct=target_pct_in)
@@ -357,9 +367,8 @@ else:
     st.subheader("🚀 Execute These Top 2 Stocks in Kite")
     st.dataframe(picks_df, use_container_width=True, hide_index=True)
 
-    # Publish to Profit Analyser session store
-    picks_store = st.session_state.setdefault("live_scanner_picks", {})
-    picks_store["Top 2 Stocks 5% Sniper"] = [
+    # Publish to Profit Analyser session store & permanent ledger
+    ledger_picks = [
         {
             "symbol": p["Symbol"],
             "side": "BUY",
@@ -372,6 +381,39 @@ else:
         }
         for p in top2
     ]
+    picks_store = st.session_state.setdefault("live_scanner_picks", {})
+    picks_store["Top 2 Stocks 5% Sniper"] = ledger_picks
+
+    if is_market_open or force_record_outside:
+        now_z = datetime.now(IST_ZONE)
+        bucket_str = five_min_bucket(now_z)
+        ts_str = now_z.strftime("%Y-%m-%d %H:%M:%S")
+        date_tag = now_z.strftime("%Y%m%d")
+        new_ledger_rows = [
+            {
+                "trade_id": f"STK_{date_tag}_{bucket_str.replace(' ', '_').replace(':', '')}_{PAGE_KEY}_{lp['symbol']}",
+                "recorded_at_ist": ts_str,
+                "bucket_ist": bucket_str,
+                "source_page": PAGE_KEY,
+                "symbol": lp["symbol"],
+                "side": "BUY",
+                "qty": int(lp["qty"]),
+                "entry": float(lp["entry"]),
+                "sl": float(lp["sl"]),
+                "t1": float(lp["t1"]),
+                "t2": float(lp["t2"]),
+                "status": "OPEN",
+                "notes": lp["notes"],
+            }
+            for lp in ledger_picks
+        ]
+        existing_ledger = _load_ledger_trades(pull_remote=False)
+        merged_ledger = _merge_trades_by_id(existing_ledger, new_ledger_rows)
+        if len(merged_ledger) != len(existing_ledger):
+            _save_ledger_trades(merged_ledger, commit_msg=f"Auto-track {PAGE_KEY} @ {bucket_str} IST")
+        st.caption(f"📡 Auto-Recorded to Ledger & Tracker ({bucket_str} IST): {', '.join(lp['symbol'] for lp in ledger_picks)}")
+    else:
+        st.caption("📡 Ledger auto-recording is active during NSE market hours (09:15–15:30 IST).")
 
     for idx, pick in enumerate(top2, start=1):
         qty = max(1, math.floor(capital_per_stock / pick["Entry"]))
@@ -417,8 +459,8 @@ else:
             ])
             st.dataframe(ru_df, use_container_width=True, hide_index=True)
 
-end_of_page_auto_record("Top_2_Stocks_5Pct_Sniper.py")
-publish_page_picks(PAGE_KEY, picks_df if not picks_df.empty else None)
+_ledger_list = st.session_state.get("live_scanner_picks", {}).get("Top 2 Stocks 5% Sniper", [])
+publish_page_picks(PAGE_KEY, _ledger_list if _ledger_list else None, force=force_record_outside)
 
 if auto_refresh:
     time.sleep(30)
