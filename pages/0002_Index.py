@@ -46,6 +46,8 @@ ADVANCE_ALERT_POINTS = 40.0
 MIN_ROOM_TO_FENCE_PTS = 8.0
 MIN_CONVICTION_SCORE = 28
 MIN_TREND_ADX = 15.0
+SHOCK_ATR_MULT = 2.0
+STRETCH_ATR_MULT = 2.2
 LOT_SIZE = 65
 AUTO_RECORD_SECONDS = 300
 TRACKER_CSV_PATH = Path("data/market_tracker_log.csv")
@@ -123,20 +125,29 @@ def compute_bs_greeks(spot: float, strike: float, dte_days: int, opt_type: str, 
     t_years = _effective_dte_days(dte_days) / 365.0
     sqrt_t = math.sqrt(t_years)
     if spot <= 0 or strike <= 0:
-        return {"price": 80.0, "delta": 0.5 if opt == "CE" else -0.5, "theta_day": 0.0}
+        return {"price": 80.0, "delta": 0.5 if opt == "CE" else -0.5, "gamma": 0.0, "vega": 0.0, "theta_day": 0.0}
     d1 = (math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * t_years) / (sigma * sqrt_t)
     d2 = d1 - sigma * sqrt_t
     disc = math.exp(-rate * t_years)
+    pdf_d1 = float(norm.pdf(d1))
+    gamma = pdf_d1 / (spot * sigma * sqrt_t)
+    vega = (spot * pdf_d1 * sqrt_t) / 100.0  # per 1% IV change
     if opt == "CE":
         price = spot * float(norm.cdf(d1)) - strike * disc * float(norm.cdf(d2))
         delta = float(norm.cdf(d1))
-        theta_annual = -(spot * norm.pdf(d1) * sigma) / (2.0 * sqrt_t) - rate * strike * disc * norm.cdf(d2)
+        theta_annual = -(spot * pdf_d1 * sigma) / (2.0 * sqrt_t) - rate * strike * disc * float(norm.cdf(d2))
     else:
         price = strike * disc * float(norm.cdf(-d2)) - spot * float(norm.cdf(-d1))
         delta = float(norm.cdf(d1) - 1.0)
-        theta_annual = -(spot * norm.pdf(d1) * sigma) / (2.0 * sqrt_t) + rate * strike * disc * norm.cdf(-d2)
+        theta_annual = -(spot * pdf_d1 * sigma) / (2.0 * sqrt_t) + rate * strike * disc * float(norm.cdf(-d2))
     theta_per_day = float(theta_annual / 365.0) * (1.35 if dte_days == 0 else 1.0)
-    return {"price": round(max(float(price), 1.5), 2), "delta": round(delta, 3), "theta_day": round(theta_per_day, 2)}
+    return {
+        "price": round(max(float(price), 1.5), 2),
+        "delta": round(delta, 3),
+        "gamma": round(gamma, 5),
+        "vega": round(vega, 2),
+        "theta_day": round(theta_per_day, 2),
+    }
 
 
 def _analyze_institutional_structure(df: pd.DataFrame, spot_ltp: float) -> dict[str, Any]:
@@ -228,8 +239,8 @@ def parse_pasted_kite_option_chain(raw_text: str, spot_ltp: float, dte_days: int
         "ExpiryUsed": "Pasted Kite Web Chain", "PCR": pcr, "MaxPain": max_pain_strike, "ATMStrike": atm_int,
         "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else atm_ce_g["price"],
         "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else atm_pe_g["price"],
-        "CE_Delta": atm_ce_g["delta"], "CE_Theta": atm_ce_g["theta_day"],
-        "PE_Delta": atm_pe_g["delta"], "PE_Theta": atm_pe_g["theta_day"],
+        "CE_Delta": atm_ce_g["delta"], "CE_Gamma": atm_ce_g["gamma"], "CE_Vega": atm_ce_g["vega"], "CE_Theta": atm_ce_g["theta_day"],
+        "PE_Delta": atm_pe_g["delta"], "PE_Gamma": atm_pe_g["gamma"], "PE_Vega": atm_pe_g["vega"], "PE_Theta": atm_pe_g["theta_day"],
         "IsLive": True, "ChainDF": pd.DataFrame(enriched_rows),
     }
 
@@ -277,7 +288,7 @@ def get_kite_client() -> tuple[Any, str | None, dict | None]:
     return None, "Kite API Key found, but Access Token is missing.", None
 
 
-@st.cache_data(ttl=15)
+@st.cache_data(ttl=8)
 def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
     if not api_key or not access_token:
         return None
@@ -291,7 +302,7 @@ def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
         return None
 
 
-@st.cache_data(ttl=20)
+@st.cache_data(ttl=10)
 def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str, dte_days: int, iv_pct: float):
     oc_data = _fetch_nse_json_direct()
     timestamp = datetime.now(IST_ZONE).strftime("%H:%M:%S IST")
@@ -374,8 +385,8 @@ def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str, dte_days: int,
             "ExpiryUsed": target_expiry, "NSETime": timestamp, "PCR": pcr, "MaxPain": float(max_pain_strike),
             "ATMStrike": atm_int, "CE_LTP": atm_row["ce_ltp"] if atm_row["ce_ltp"] > 0 else atm_ce_g["price"],
             "PE_LTP": atm_row["pe_ltp"] if atm_row["pe_ltp"] > 0 else atm_pe_g["price"],
-            "CE_Delta": atm_ce_g["delta"], "CE_Theta": atm_ce_g["theta_day"],
-            "PE_Delta": atm_pe_g["delta"], "PE_Theta": atm_pe_g["theta_day"],
+            "CE_Delta": atm_ce_g["delta"], "CE_Gamma": atm_ce_g["gamma"], "CE_Vega": atm_ce_g["vega"], "CE_Theta": atm_ce_g["theta_day"],
+            "PE_Delta": atm_pe_g["delta"], "PE_Gamma": atm_pe_g["gamma"], "PE_Vega": atm_pe_g["vega"], "PE_Theta": atm_pe_g["theta_day"],
             "IsLive": True, "ChainDF": pd.DataFrame(enriched_rows),
         }
     except Exception:
@@ -523,9 +534,9 @@ with head_col2:
             st.toast("Refreshing Nifty, SMC & Option Chain...", icon="⚡")
             st.rerun()
     with r_col2:
-        live_stream = st.toggle("Live (15s)", value=False)
+        live_stream = st.toggle("Live (10s)", value=False)
     with r_col3:
-        auto_refresh = st.toggle("Auto (60s)", value=False)
+        auto_refresh = st.toggle("Auto (10s)", value=False)
     market_badge = "🟢 Market Open" if is_market_open else "🟡 Market Closed"
     st.caption(f"{market_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
 
@@ -617,7 +628,7 @@ def fetch_global_macro_bias() -> dict[str, Any]:
     return {"macro_score": macro_score, "changes": changes, "summary": " | ".join(notes) or "Global Neutral"}
 
 
-@st.cache_data(ttl=15)
+@st.cache_data(ttl=8)
 def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, period: str, interval: str, kite_api_key: str, kite_access_token: str, pasted_chain_raw: str):
     nifty = yf.Ticker("^NSEI")
     vix = yf.Ticker("^INDIAVIX")
@@ -639,6 +650,27 @@ def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, 
     df["EMA50"] = df["Close"].ewm(span=50, adjust=False).mean()
     df["ADX"] = _compute_adx(df, 14)
 
+    tr = pd.concat([
+        df["High"] - df["Low"],
+        (df["High"] - df["Close"].shift(1)).abs(),
+        (df["Low"] - df["Close"].shift(1)).abs(),
+    ], axis=1).max(axis=1)
+    df["ATR14"] = tr.rolling(14, min_periods=1).mean()
+    atr_now = float(df["ATR14"].iloc[-1])
+    last_range = float(df["High"].iloc[-1] - df["Low"].iloc[-1])
+    prev_range = float(df["High"].iloc[-2] - df["Low"].iloc[-2])
+    last_body = float(df["Close"].iloc[-1] - df["Open"].iloc[-1])
+    shock_ratio = round(max(last_range, prev_range) / max(atr_now, 1.0), 2)
+    is_volatility_shock = shock_ratio >= SHOCK_ATR_MULT
+    if last_body < 0 and last_range >= SHOCK_ATR_MULT * atr_now:
+        shock_direction = "SUDDEN_FALL"
+    elif last_body > 0 and last_range >= SHOCK_ATR_MULT * atr_now:
+        shock_direction = "SUDDEN_SPIKE"
+    elif is_volatility_shock:
+        shock_direction = "VOLATILITY_SHOCK"
+    else:
+        shock_direction = "NORMAL"
+
     typical_price = (df["High"] + df["Low"] + df["Close"]) / 3.0
     if df["Volume"].sum() > 0:
         df["VWAP"] = ((typical_price * df["Volume"]).groupby(df.index.date).cumsum() / df["Volume"].groupby(df.index.date).cumsum().replace(0, np.nan)).fillna(df["EMA20"])
@@ -646,6 +678,8 @@ def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, 
         df["VWAP"] = typical_price.groupby(df.index.date).expanding().mean().reset_index(level=0, drop=True)
 
     ema9_now, ema20_now, ema50_now, vwap_val = float(df["EMA9"].iloc[-1]), float(df["EMA20"].iloc[-1]), float(df["EMA50"].iloc[-1]), float(df["VWAP"].iloc[-1])
+    stretch_atr = round(abs(spot_ltp - ema9_now) / max(atr_now, 1.0), 2)
+    is_overextended = stretch_atr >= STRETCH_ATR_MULT
     above_vwap, below_vwap = spot_ltp > vwap_val, spot_ltp < vwap_val
 
     delta = df["Close"].diff()
@@ -771,6 +805,8 @@ def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, 
         oc_source = "Free Pasted Kite Web Chain" if pasted_oc else f"Free Live NSE ({active_oc['ExpiryUsed']})"
         is_live_oc, chain_df = True, active_oc["ChainDF"]
         ce_delta, ce_theta, pe_delta, pe_theta = active_oc["CE_Delta"], active_oc["CE_Theta"], active_oc["PE_Delta"], active_oc["PE_Theta"]
+        ce_gamma, ce_vega = active_oc.get("CE_Gamma", 0.0), active_oc.get("CE_Vega", 0.0)
+        pe_gamma, pe_vega = active_oc.get("PE_Gamma", 0.0), active_oc.get("PE_Vega", 0.0)
         if pcr >= 1.15:
             score += 8
         elif pcr <= 0.70:
@@ -782,8 +818,12 @@ def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, 
         pe_g = compute_bs_greeks(spot_ltp, float(rec_strike), dte, "PE", iv_pct=current_vix)
         live_ce_prem, live_pe_prem = ce_g["price"], pe_g["price"]
         ce_delta, ce_theta, pe_delta, pe_theta = ce_g["delta"], ce_g["theta_day"], pe_g["delta"], pe_g["theta_day"]
+        ce_gamma, ce_vega, pe_gamma, pe_vega = ce_g["gamma"], ce_g["vega"], pe_g["gamma"], pe_g["vega"]
         oc_source = "Standard BS Reference (Paste Kite Chain above for live OI)"
         is_live_oc = False
+
+    call_wall_strike = int(chain_df.loc[chain_df["OI (in lakhs)"].idxmax(), "Strike"]) if not chain_df.empty else rec_strike + 100
+    put_wall_strike = int(chain_df.loc[chain_df["Put OI (in lakhs)"].idxmax(), "Strike"]) if not chain_df.empty else rec_strike - 100
 
     oc_ce_blocked, oc_pe_blocked = "", ""
     if is_live_oc and not chain_df.empty:
@@ -804,13 +844,18 @@ def fetch_predictive_nifty_engine(expiry_label: str, expiry_iso: str, dte: int, 
     score = max(-100, min(100, int(score)))
     return {
         "Spot": round(spot_ltp, 2), "Change": spot_chg, "VIX": current_vix, "VWAP": round(vwap_val, 2),
+        "EMA9": round(ema9_now, 2), "EMA20": round(ema20_now, 2),
+        "ATR14": round(atr_now, 2), "ShockRatio": shock_ratio, "IsVolatilityShock": is_volatility_shock,
+        "ShockDirection": shock_direction, "StretchATR": stretch_atr, "IsOverextended": is_overextended,
         "AboveVWAP": above_vwap, "BelowVWAP": below_vwap, "BearishBreakdown": bearish_breakdown,
         "BullishBreakout": bullish_breakout, "SMC": smc, "ADX": round(adx_now, 1), "HTFBias": htf_bias,
         "MacroSummary": macro["summary"], "OCCEBlocked": oc_ce_blocked, "OCPEBlocked": oc_pe_blocked,
-        "PCR": pcr, "MaxPain": max_pain, "OCSource": oc_source, "IsLiveOC": is_live_oc,
+        "PCR": pcr, "MaxPain": max_pain, "CallWall": call_wall_strike, "PutWall": put_wall_strike,
+        "OCSource": oc_source, "IsLiveOC": is_live_oc,
         "RSI": round(latest_rsi, 1), "RSISlope": rsi_slope, "Score": score, "ReasonSummary": ", ".join(reasons[:4]),
         "ATMStrike": rec_strike, "LiveCEPrem": live_ce_prem, "LivePEPrem": live_pe_prem,
-        "CEDelta": ce_delta, "CETheta": ce_theta, "PEDelta": pe_delta, "PETheta": pe_theta,
+        "CEDelta": ce_delta, "CEGamma": ce_gamma, "CEVega": ce_vega, "CETheta": ce_theta,
+        "PEDelta": pe_delta, "PEGamma": pe_gamma, "PEVega": pe_vega, "PETheta": pe_theta,
         "Resistance": resistance_level, "Support": support_level,
         "DistUp": round(resistance_level - spot_ltp, 1), "DistDown": round(spot_ltp - support_level, 1),
         "Expiry": expiry_label, "DataFrame": df, "ChainDF": chain_df,
@@ -838,7 +883,19 @@ def evaluate_live_signal(intel: dict[str, Any]) -> dict[str, Any]:
     htf_allows_ce = (htf_bias in ("BULLISH", "NEUTRAL")) or bullish_breakout
     htf_allows_pe = (htf_bias in ("BEARISH", "NEUTRAL")) or bearish_breakdown
 
-    if adx_now < MIN_TREND_ADX and not (bullish_breakout or bearish_breakdown):
+    if intel.get("IsVolatilityShock"):
+        opt_type = "WAIT"
+        guardrail_block = (
+            f"Sudden {intel.get('ShockDirection', 'VOLATILITY')} Shield ({intel.get('ShockRatio', 0):.1f}x ATR) — "
+            "blocking fresh entry to prevent flash-reversal loss"
+        )
+    elif intel.get("IsOverextended"):
+        opt_type = "WAIT"
+        guardrail_block = (
+            f"Overextended Stretch ({intel.get('StretchATR', 0):.1f}x ATR from 9 EMA) — "
+            "wait for pullback instead of chasing"
+        )
+    elif adx_now < MIN_TREND_ADX and not (bullish_breakout or bearish_breakdown):
         opt_type = "WAIT"
         guardrail_block = f"Sideways Chop (ADX {adx_now:.1f} below {MIN_TREND_ADX:.0f} — wait for BOS)"
     elif score >= MIN_CONVICTION_SCORE and not oc_ce_blocked and above_vwap and ce_momentum_alive and htf_allows_ce and dist_up_pts >= MIN_ROOM_TO_FENCE_PTS:
@@ -872,22 +929,30 @@ def evaluate_live_signal(intel: dict[str, Any]) -> dict[str, Any]:
 
     if opt_type == "CE":
         action_side, verdict = "BUY", "CONFIRMED BUY CALL (CE)"
-        entry_prem, active_delta, active_theta_share = round(intel["LiveCEPrem"], 2), intel["CEDelta"], intel["CETheta"]
+        entry_prem = round(intel["LiveCEPrem"], 2)
+        active_delta, active_gamma, active_vega, active_theta_share = intel["CEDelta"], intel["CEGamma"], intel["CEVega"], intel["CETheta"]
+        emergency_spot_exit = round(max(ema9_now, float(intel["VWAP"])), 2)
     elif opt_type == "PE":
         action_side, verdict = "BUY", "CONFIRMED BUY PUT (PE)"
-        entry_prem, active_delta, active_theta_share = round(intel["LivePEPrem"], 2), intel["PEDelta"], intel["PETheta"]
+        entry_prem = round(intel["LivePEPrem"], 2)
+        active_delta, active_gamma, active_vega, active_theta_share = intel["PEDelta"], intel["PEGamma"], intel["PEVega"], intel["PETheta"]
+        emergency_spot_exit = round(min(ema9_now, float(intel["VWAP"])), 2)
     else:
         action_side, verdict = "NO TRADE", "SKIP TRADE (GUARDRAIL)"
         entry_prem = round(min(intel["LiveCEPrem"], intel["LivePEPrem"]), 2)
-        active_delta = intel["CEDelta"] if score >= 0 else intel["PEDelta"]
-        active_theta_share = intel["CETheta"] if score >= 0 else intel["PETheta"]
+        if score >= 0:
+            active_delta, active_gamma, active_vega, active_theta_share = intel["CEDelta"], intel["CEGamma"], intel["CEVega"], intel["CETheta"]
+        else:
+            active_delta, active_gamma, active_vega, active_theta_share = intel["PEDelta"], intel["PEGamma"], intel["PEVega"], intel["PETheta"]
+        emergency_spot_exit = round(float(intel["VWAP"]), 2)
 
     resolved = dict(intel)
     resolved.update({
         "GuardrailBlock": guardrail_block, "Verdict": verdict, "ActionSide": action_side,
         "OptType": opt_type, "Strike": rec_strike, "Entry": entry_prem, "SL": round(entry_prem * 0.80, 2),
-        "ActiveDelta": active_delta, "ActiveThetaShare": active_theta_share,
-        "ActiveThetaPerLot": round(active_theta_share * LOT_SIZE, 2),
+        "ActiveDelta": active_delta, "ActiveGamma": active_gamma, "ActiveVega": active_vega,
+        "ActiveThetaShare": active_theta_share, "ActiveThetaPerLot": round(active_theta_share * LOT_SIZE, 2),
+        "EmergencySpotExit": emergency_spot_exit,
     })
     return resolved
 
@@ -1026,6 +1091,12 @@ else:
     else:
         _run_index_auto_record()
 
+    if intel.get("IsVolatilityShock"):
+        st.error(
+            f"🚨 **FLASH MOVE / SHOCK SHIELD ACTIVE ({intel['ShockDirection']} · {intel['ShockRatio']:.1f}x ATR)** — "
+            f"If already in a CE/PE trade, **tighten SL to Breakeven/Profit-Lock immediately** or exit on Spot crossing 9 EMA (`₹{intel['EMA9']:,.0f}`) / VWAP (`₹{intel['VWAP']:,.0f}`)."
+        )
+
     if not is_buy_signal and block_reasons:
         st.warning(f"🛡️ **Loss Guardrail Active:** {' • '.join(block_reasons)}")
 
@@ -1069,11 +1140,54 @@ else:
     st.dataframe(styled_price, use_container_width=True, hide_index=True)
 
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Active Delta (Δ)", f"{intel['ActiveDelta']:+.2f}", f"~{abs_delta:.2f} prem pt / 1 spot pt")
+    m1.metric("Active Delta / Gamma", f"Δ {intel['ActiveDelta']:+.2f} · Γ {intel['ActiveGamma']:.4f}", f"Vega ν ₹{intel['ActiveVega']:.2f} / 1% IV")
     m2.metric("Theta Decay / Lot", f"₹{intel['ActiveThetaPerLot']:+.0f}/d", f"VIX {intel['VIX']:.1f} · {days_to_expiry} DTE")
     m3.metric("Lots Needed for Goal", f"{lots_needed_for_goal} Lots", f"{qty_needed_for_goal} qty @ +{effective_prem_gain:.1f} pts")
     m4.metric("Nifty 50 Now", f"₹{intel['Spot']:,.2f}", f"{intel['Change']:+.2f}% · VWAP ₹{intel['VWAP']:,.0f}")
-    m5.metric("PCR / Max Pain", f"{intel['PCR']}", f"Max Pain ₹{intel['MaxPain']:,.0f}")
+    m5.metric("OI Walls (Put / Call)", f"₹{intel['PutWall']:,} / ₹{intel['CallWall']:,}", f"PCR {intel['PCR']} · Max Pain ₹{intel['MaxPain']:,.0f}")
+
+    with st.expander("🛡️ Live Zero-Loss Trailing SL & What-If Spot Move Simulator", expanded=False):
+        sc1, sc2, sc3 = st.columns(3)
+        with sc1:
+            pos_side = st.selectbox("Running Position", ["CE (Call)", "PE (Put)"], index=0 if intel["OptType"] != "PE" else 1, key="idx_pos_side")
+        with sc2:
+            pos_entry = st.number_input("Your Entry Premium (₹)", min_value=1.0, value=float(entry_p), step=1.0, key="idx_pos_entry")
+        with sc3:
+            def_ltp = float(intel["LiveCEPrem"] if pos_side.startswith("CE") else intel["LivePEPrem"])
+            pos_peak = st.number_input("Highest / Current Option LTP (₹)", min_value=1.0, value=max(def_ltp, float(entry_p)), step=1.0, key="idx_pos_peak")
+
+        pos_gain_pct = ((pos_peak - pos_entry) / pos_entry) * 100.0 if pos_entry > 0 else 0.0
+        if pos_gain_pct >= 65.0:
+            pos_phase = "🏆 T2+ RUNNER — Tight Profit Trail"
+            rec_trail_sl = round(max(pos_entry * 1.48, pos_peak * 0.90), 2)
+        elif pos_gain_pct >= 30.0:
+            pos_phase = "🔒 T1 HIT — Profit Locked (Zero Loss)"
+            rec_trail_sl = round(max(pos_entry * 1.18, pos_peak * 0.88), 2)
+        elif pos_gain_pct >= 12.0:
+            pos_phase = "🛡️ BREAKEVEN PROTECTED (Zero Loss)"
+            rec_trail_sl = round(pos_entry * 1.01, 2)
+        else:
+            pos_phase = "⚠️ INITIAL RISK ZONE"
+            rec_trail_sl = round(pos_entry * 0.80, 2)
+
+        sm1, sm2, sm3 = st.columns(3)
+        sm1.metric("Shield Status", pos_phase, f"{pos_gain_pct:+.1f}% from entry")
+        sm2.metric("Recommended Trailing SL", f"₹{rec_trail_sl:.2f}", f"Locked P&L: ₹{(rec_trail_sl - pos_entry) * selected_qty:+,.0f}")
+        sm3.metric("Spot Emergency Exit", f"₹{intel['EmergencySpotExit']:,.0f}", f"ATR14: {intel['ATR14']:.1f} pts")
+
+        sim_opt = "CE" if pos_side.startswith("CE") else "PE"
+        sim_rows = []
+        for move_pts in (-100, -50, 0, 50, 100):
+            proj_spot = float(intel["Spot"]) + move_pts
+            proj_g = compute_bs_greeks(proj_spot, float(intel["Strike"]), days_to_expiry, sim_opt, iv_pct=intel["VIX"])
+            proj_pnl = round((proj_g["price"] - pos_entry) * selected_qty, 0)
+            sim_rows.append({
+                "Spot Scenario": f"{move_pts:+d} pts (₹{proj_spot:,.0f})",
+                f"Projected {intel['Strike']} {sim_opt}": f"₹{proj_g['price']:.2f}",
+                "Projected Delta": f"{proj_g['delta']:+.2f}",
+                f"Est. P&L ({selected_qty} qty)": f"₹{proj_pnl:+,.0f}",
+            })
+        st.dataframe(pd.DataFrame(sim_rows), use_container_width=True, hide_index=True)
 
     st.markdown("### 📊 Nifty Price, VWAP & Speed Chart")
     df_c = intel["DataFrame"].tail(80)
@@ -1106,8 +1220,8 @@ _page_data = locals().get("top_action_df")
 publish_page_picks("0002_Index", _page_data)
 
 if live_stream and is_market_open:
-    time.sleep(15)
+    time.sleep(10)
     st.rerun()
 elif auto_refresh:
-    time.sleep(60)
+    time.sleep(10)
     st.rerun()

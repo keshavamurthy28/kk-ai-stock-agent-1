@@ -46,6 +46,8 @@ ADVANCE_ALERT_POINTS = 40.0
 MIN_ROOM_TO_FENCE_PTS = 8.0
 MIN_CONVICTION_SCORE = 28
 MIN_TREND_ADX = 15.0
+SHOCK_ATR_MULT = 2.0
+STRETCH_ATR_MULT = 2.2
 LOT_SIZE = 65
 AUTO_RECORD_SECONDS = 300
 TRACKER_CSV_PATH = Path("data/market_tracker_log.csv")
@@ -257,7 +259,7 @@ def _get_kite_credentials() -> tuple[str, str]:
     return api_key, access_token
 
 
-@st.cache_data(ttl=15)
+@st.cache_data(ttl=8)
 def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
     if not api_key or not access_token:
         return None
@@ -271,7 +273,7 @@ def fetch_kite_spot_ltp(api_key: str, access_token: str) -> float | None:
         return None
 
 
-@st.cache_data(ttl=20)
+@st.cache_data(ttl=10)
 def fetch_live_nse_option_chain(spot_ltp: float, expiry_iso: str):
     oc_data = _fetch_nse_json_direct()
     if not oc_data:
@@ -568,7 +570,7 @@ with head_col2:
             st.toast("Updating Nifty, SMC Structure & Option Chain...", icon="⚡")
             st.rerun()
     with r_col2:
-        auto_refresh = st.toggle("Auto (60s)", value=False)
+        auto_refresh = st.toggle("Auto (10s)", value=False)
     market_badge = "🟢 Market Open" if is_market_open else "🟡 Market Closed"
     st.caption(f"{market_badge} • **{now_ist.strftime('%I:%M:%S %p IST')}**")
 
@@ -652,7 +654,7 @@ def fetch_global_macro_bias() -> dict[str, Any]:
     return {"macro_score": macro_score, "changes": changes, "summary": " | ".join(notes) or "Global Neutral"}
 
 
-@st.cache_data(ttl=15)
+@st.cache_data(ttl=8)
 def fetch_predictive_nifty_engine(
     expiry_label: str,
     expiry_iso: str,
@@ -683,6 +685,27 @@ def fetch_predictive_nifty_engine(
     df["EMA50"] = df["Close"].ewm(span=50, adjust=False).mean()
     df["ADX"] = _compute_adx(df, 14)
 
+    tr = pd.concat([
+        df["High"] - df["Low"],
+        (df["High"] - df["Close"].shift(1)).abs(),
+        (df["Low"] - df["Close"].shift(1)).abs(),
+    ], axis=1).max(axis=1)
+    df["ATR14"] = tr.rolling(14, min_periods=1).mean()
+    atr_now = float(df["ATR14"].iloc[-1])
+    last_range = float(df["High"].iloc[-1] - df["Low"].iloc[-1])
+    prev_range = float(df["High"].iloc[-2] - df["Low"].iloc[-2])
+    last_body = float(df["Close"].iloc[-1] - df["Open"].iloc[-1])
+    shock_ratio = round(max(last_range, prev_range) / max(atr_now, 1.0), 2)
+    is_volatility_shock = shock_ratio >= SHOCK_ATR_MULT
+    if last_body < 0 and last_range >= SHOCK_ATR_MULT * atr_now:
+        shock_direction = "SUDDEN_FALL"
+    elif last_body > 0 and last_range >= SHOCK_ATR_MULT * atr_now:
+        shock_direction = "SUDDEN_SPIKE"
+    elif is_volatility_shock:
+        shock_direction = "VOLATILITY_SHOCK"
+    else:
+        shock_direction = "NORMAL"
+
     typical_price = (df["High"] + df["Low"] + df["Close"]) / 3.0
     if df["Volume"].sum() > 0:
         df["VWAP"] = (
@@ -696,6 +719,8 @@ def fetch_predictive_nifty_engine(
     ema20_now = float(df["EMA20"].iloc[-1])
     ema50_now = float(df["EMA50"].iloc[-1])
     vwap_val = float(df["VWAP"].iloc[-1])
+    stretch_atr = round(abs(spot_ltp - ema9_now) / max(atr_now, 1.0), 2)
+    is_overextended = stretch_atr >= STRETCH_ATR_MULT
     above_vwap = spot_ltp > vwap_val
     below_vwap = spot_ltp < vwap_val
 
@@ -889,6 +914,14 @@ def fetch_predictive_nifty_engine(
         "Change": spot_chg,
         "VIX": current_vix,
         "VWAP": round(vwap_val, 2),
+        "EMA9": round(ema9_now, 2),
+        "EMA20": round(ema20_now, 2),
+        "ATR14": round(atr_now, 2),
+        "ShockRatio": shock_ratio,
+        "IsVolatilityShock": is_volatility_shock,
+        "ShockDirection": shock_direction,
+        "StretchATR": stretch_atr,
+        "IsOverextended": is_overextended,
         "AboveVWAP": above_vwap,
         "BelowVWAP": below_vwap,
         "BearishBreakdown": bearish_breakdown,
@@ -959,6 +992,18 @@ def evaluate_live_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dict[
     if not session_ok:
         opt_type = "WAIT"
         skip_reason = session_msg
+    elif intel.get("IsVolatilityShock"):
+        opt_type = "WAIT"
+        skip_reason = (
+            f"Sudden {intel.get('ShockDirection', 'VOLATILITY')} Shield ({intel.get('ShockRatio', 0):.1f}x ATR) — "
+            "blocking fresh entry to prevent flash-reversal loss."
+        )
+    elif intel.get("IsOverextended"):
+        opt_type = "WAIT"
+        skip_reason = (
+            f"Overextended Stretch ({intel.get('StretchATR', 0):.1f}x ATR from 9 EMA) — "
+            "wait for pullback instead of chasing."
+        )
     elif adx_now < MIN_TREND_ADX and not (bullish_breakout or bearish_breakdown):
         opt_type = "WAIT"
         skip_reason = f"Sideways Chop (ADX {adx_now:.1f} below {MIN_TREND_ADX:.0f} — wait for BOS)."
@@ -1005,6 +1050,13 @@ def evaluate_live_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dict[
         simple_verdict = "SKIP TRADE (GUARDRAIL)"
         entry_prem = round(min(intel["LiveCEPrem"], intel["LivePEPrem"]), 2)
 
+    if opt_type == "CE":
+        emergency_spot_exit = round(max(ema9_now, float(intel["VWAP"])), 2)
+    elif opt_type == "PE":
+        emergency_spot_exit = round(min(ema9_now, float(intel["VWAP"])), 2)
+    else:
+        emergency_spot_exit = round(float(intel["VWAP"]), 2)
+
     resolved = dict(intel)
     resolved.update({
         "SimpleVerdict": simple_verdict,
@@ -1014,8 +1066,13 @@ def evaluate_live_sniper_signal(intel: dict[str, Any], allow_est: bool) -> dict[
         "SkipReason": skip_reason,
         "Entry": entry_prem,
         "SL": round(entry_prem * 0.80, 2),
+        "BreakevenTrigger": round(entry_prem * 1.12, 2),
+        "BreakevenSL": round(entry_prem * 1.01, 2),
         "T1": round(entry_prem * 1.30, 2),
+        "T1LockSL": round(entry_prem * 1.18, 2),
         "T2": round(entry_prem * 1.65, 2),
+        "T2TrailSL": round(entry_prem * 1.48, 2),
+        "EmergencySpotExit": emergency_spot_exit,
     })
     return resolved
 
@@ -1047,6 +1104,12 @@ else:
         _sniper_tracker_fragment()
     else:
         _run_sniper_auto_record()
+
+    if intel.get("IsVolatilityShock"):
+        st.error(
+            f"🚨 **FLASH MOVE / SHOCK SHIELD ACTIVE ({intel['ShockDirection']} · {intel['ShockRatio']:.1f}x ATR)** — "
+            f"If already in a CE/PE trade, **tighten SL to Breakeven/Profit-Lock immediately** or exit on Spot crossing 9 EMA (`₹{intel['EMA9']:,.0f}`) / VWAP (`₹{intel['VWAP']:,.0f}`)."
+        )
 
     if is_skip_now:
         st.warning(f"### 🛑 SKIP TRADE — {intel['TriggerStatus']}\n**Guardrail Reason:** {intel['SkipReason'] or 'No high-conviction setup right now.'}")
@@ -1083,8 +1146,44 @@ else:
         st.markdown("#### 2. Profit Booking Plan")
         st.write(f"• **Target 1 (₹{intel['T1']:.2f}):** ~**+₹{potential_profit_t1:,.0f}**\n• **Target 2 (₹{intel['T2']:.2f}):** ~**+₹{potential_profit_t2:,.0f}**\n• **Time Exit:** Before **14:30 IST** on expiry days or **15:10 IST** regular days.")
     with pb3:
-        st.markdown("#### 3. Stop-Loss & Capital Shield")
-        st.write(f"• **Hard Stop-Loss (₹{intel['SL']:.2f}):** Max loss ~**₹{total_risk_amt:,.0f}** (20% premium risk cap).\n• **Discipline:** Stop after 2 stop-outs in a session.")
+        st.markdown("#### 3. Zero-Loss & Capital Shield")
+        st.write(
+            f"• **Initial Hard SL (₹{intel['SL']:.2f}):** Max risk ~**₹{total_risk_amt:,.0f}** (-20% cap).\n"
+            f"• **No-Loss Trigger (₹{intel['BreakevenTrigger']:.2f}, +12%):** Move SL to **₹{intel['BreakevenSL']:.2f}** (Breakeven +1%).\n"
+            f"• **T1 Profit Lock (₹{intel['T1']:.2f}, +30%):** Lock SL at **₹{intel['T1LockSL']:.2f}** (+18% min).\n"
+            f"• **T2 Runner Trail (₹{intel['T2']:.2f}, +65%):** Trail SL at **₹{intel['T2TrailSL']:.2f}** (+48% min).\n"
+            f"• **Spot Shock Exit:** Exit immediately on 5m close beyond **₹{intel['EmergencySpotExit']:,.0f}** (9 EMA / VWAP) or **>2x ATR** reversal candle."
+        )
+
+    with st.expander("🛡️ Live Zero-Loss Trailing SL Calculator (For Your Running Trade)", expanded=False):
+        lc1, lc2, lc3 = st.columns(3)
+        with lc1:
+            user_side = st.selectbox("Running Position", ["CE (Call)", "PE (Put)"], index=0 if intel["OptType"] != "PE" else 1)
+        with lc2:
+            user_entry = st.number_input("Your Entry Premium (₹)", min_value=1.0, value=float(intel["Entry"]), step=1.0)
+        with lc3:
+            default_ltp = float(intel["LiveCEPrem"] if user_side.startswith("CE") else intel["LivePEPrem"])
+            user_peak_ltp = st.number_input("Highest / Current Option LTP (₹)", min_value=1.0, value=max(default_ltp, float(intel["Entry"])), step=1.0)
+
+        gain_pct = ((user_peak_ltp - user_entry) / user_entry) * 100.0 if user_entry > 0 else 0.0
+        if gain_pct >= 65.0:
+            shield_phase = "🏆 T2+ RUNNER — Tight Profit Trail"
+            rec_sl = round(max(user_entry * 1.48, user_peak_ltp * 0.90), 2)
+        elif gain_pct >= 30.0:
+            shield_phase = "🔒 T1 HIT — Profit Locked (Zero Loss)"
+            rec_sl = round(max(user_entry * 1.18, user_peak_ltp * 0.88), 2)
+        elif gain_pct >= 12.0:
+            shield_phase = "🛡️ BREAKEVEN PROTECTED (Zero Loss)"
+            rec_sl = round(user_entry * 1.01, 2)
+        else:
+            shield_phase = "⚠️ INITIAL RISK ZONE"
+            rec_sl = round(user_entry * 0.80, 2)
+
+        locked_pnl = round((rec_sl - user_entry) * selected_qty, 2)
+        s_m1, s_m2, s_m3 = st.columns(3)
+        s_m1.metric("Shield Status", shield_phase, f"{gain_pct:+.1f}% from entry")
+        s_m2.metric("Recommended Trailing SL", f"₹{rec_sl:.2f}", f"Locked P&L: ₹{locked_pnl:+,.0f}")
+        s_m3.metric("Spot Emergency Exit", f"₹{intel['EmergencySpotExit']:,.0f}", f"ATR14: {intel['ATR14']:.1f} pts")
 
     st.markdown("---")
     st.subheader(f"📊 Price, VWAP & Speed Chart ({timeframe_choice})")
@@ -1114,5 +1213,5 @@ _page_data = next((_v for _v in (locals().get("picks_df"), locals().get("top_df"
 publish_page_picks("0001_Index_Options_Alpha_Sniper", _page_data)
 
 if auto_refresh:
-    time.sleep(60)
+    time.sleep(10)
     st.rerun()
