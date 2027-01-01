@@ -32164,5 +32164,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "MUDRA #5 | Score 34.5 | RVOL 0.12x | Room +0.2%"
+  },
+  {
+    "trade_id": "PKL_20270101_0932_Bearish Top 2_ADANIPORTS.NS",
+    "recorded_at_ist": "2027-01-01 09:32:20",
+    "bucket_ist": "2027-01-01 09:32",
+    "source_page": "Bearish Top 2",
+    "symbol": "ADANIPORTS.NS",
+    "side": "SELL",
+    "qty": 65,
+    "entry": 1837.32,
+    "sl": 1852.02,
+    "t1": 1818.94,
+    "t2": 1807.92,
+    "last_observed_px": 1837.32,
+    "max_seen_px": 1837.32,
+    "min_seen_px": 1837.32,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "Bearish Top #1 | Alpha 1.29 | RVOL 1.33x"
   }
 ]
