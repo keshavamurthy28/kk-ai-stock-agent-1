@@ -321,8 +321,8 @@ def run_morning_auto_record(force_outside_hours: bool = False) -> int:
                 "symbol": pick["symbol"],
                 "side": "BUY",
                 "entry": entry_p,
-                "sl": round(entry_p * 0.985, 2),
-                "t1": round(entry_p * 1.025, 2),
+                "sl": round(entry_p * 0.975, 2),
+                "t1": round(entry_p * 1.020, 2),
                 "t2": round(entry_p * 1.050, 2),
                 "notes": (
                     f"Top 2 5% Sniper (Morning) | Score {pick['score']}/5 | "

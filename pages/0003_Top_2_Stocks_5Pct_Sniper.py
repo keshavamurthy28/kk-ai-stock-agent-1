@@ -124,6 +124,13 @@ def scan_top_2_stocks_for_5pct(target_pct: float = 5.0) -> dict[str, Any]:
             rsi_prev = float(df["RSI"].iloc[-3])
             rsi_slope = rsi - rsi_prev
 
+            # MACD(12, 26, 9)
+            ema12 = close.ewm(span=12, adjust=False).mean()
+            ema26 = close.ewm(span=26, adjust=False).mean()
+            macd_hist = (ema12 - ema26) - (ema12 - ema26).ewm(span=9, adjust=False).mean()
+            hist_now = float(macd_hist.iloc[-1])
+            hist_prev = float(macd_hist.iloc[-2])
+
             # ADX(14) & ATR(14)
             adx_series = compute_adx(df, 14)
             adx = float(adx_series.iloc[-1])
@@ -133,8 +140,9 @@ def scan_top_2_stocks_for_5pct(target_pct: float = 5.0) -> dict[str, Any]:
                 (low - close.shift(1)).abs(),
             ], axis=1).max(axis=1)
             atr_5m = float(tr.rolling(14, min_periods=1).mean().iloc[-1])
+            recent_swing_low = float(low.tail(12).min())
 
-            # Daily ATR% and 20-day swing high
+            # Daily ATR%, 20-day swing high & Daily EMA alignment
             d_tr = pd.concat([
                 df_d["High"] - df_d["Low"],
                 (df_d["High"] - df_d["Close"].shift(1)).abs(),
@@ -142,6 +150,7 @@ def scan_top_2_stocks_for_5pct(target_pct: float = 5.0) -> dict[str, Any]:
             ], axis=1).max(axis=1)
             daily_atr_pct = (float(d_tr.rolling(14, min_periods=1).mean().iloc[-1]) / ltp) * 100.0
             swing_high_20d = float(df_d["High"].iloc[-21:-1].max()) if len(df_d) >= 21 else float(df_d["High"].max())
+            daily_ema9 = float(df_d["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
             daily_ema20 = float(df_d["Close"].ewm(span=20, adjust=False).mean().iloc[-1])
 
             # Volume surge (latest 3 bars vs 20-bar avg)
@@ -149,16 +158,28 @@ def scan_top_2_stocks_for_5pct(target_pct: float = 5.0) -> dict[str, Any]:
             recent_vol = float(vol.tail(3).mean())
             vol_ratio = (recent_vol / avg_vol) if avg_vol > 0 else 1.0
 
-            # Shock / Overextension protection (do not chase blow-off tops)
-            last_range = float(high.iloc[-1] - low.iloc[-1])
+            # Anti-Chase, Wick-Rejection & Overextension Shield (prevents false SL hits)
+            last_open = float(open_.iloc[-1])
+            last_high = float(high.iloc[-1])
+            last_low = float(low.iloc[-1])
+            last_range = max(last_high - last_low, 0.01)
+            upper_wick_ratio = (last_high - max(ltp, last_open)) / last_range
+            vwap_dist_pct = ((ltp - vwap) / max(vwap, 0.01)) * 100.0
             stretch_atr = abs(ltp - ema9) / max(atr_5m, 0.05)
-            if last_range >= 2.3 * max(atr_5m, 0.05) or stretch_atr >= 2.6:
+
+            if last_range >= 2.2 * max(atr_5m, 0.05) or stretch_atr >= 1.65:
+                continue
+            if vwap_dist_pct < 0.08 or vwap_dist_pct > 1.45:
+                continue
+            if upper_wick_ratio > 0.40 or ltp < last_open:
                 continue
 
-            # Must be bullishly aligned for a BUY-only 5% sniper
-            if not (ltp > vwap and ltp > ema9 and ema9 >= ema20 and ltp > daily_ema20):
+            # Must be multi-timeframe bullishly aligned & trending
+            if not (ltp > vwap and ltp > ema9 and ema9 >= ema20 and ltp > daily_ema9 and daily_ema9 >= daily_ema20):
                 continue
-            if rsi < 50.0 or rsi > 76.0 or rsi_slope < -1.5:
+            if adx < 18.0 or hist_now <= 0 or hist_now < hist_prev:
+                continue
+            if rsi < 52.0 or rsi > 70.0 or rsi_slope < 0.0:
                 continue
 
             # Conviction Scoring (0 - 100)
@@ -204,13 +225,12 @@ def scan_top_2_stocks_for_5pct(target_pct: float = 5.0) -> dict[str, Any]:
                 score += 10
                 reasons.append(f"20-Day Breakout Zone (above ₹{swing_high_20d:,.2f})")
 
-            # Entry, T1 (+2.5%), T2 (+5% Goal), and Tight Capital-Shield SL (-1.5%)
+            # Entry, T1 (+2.0% Breakeven Lock), T2 (+5% Goal), and Structural Support SL (-2.0% to -3.2% below VWAP/Swing Low)
             entry = round(ltp, 2)
-            t1 = round(entry * (1.0 + (target_pct / 2.0) / 100.0), 2)
+            t1 = round(entry * (1.0 + min(2.0, target_pct / 2.0) / 100.0), 2)
             t2 = round(entry * (1.0 + target_pct / 100.0), 2)
-            sl = round(max(entry * 0.985, min(vwap, ema20) * 0.997), 2)
-            if sl >= entry * 0.995:
-                sl = round(entry * 0.985, 2)
+            structural_sl = min(vwap * 0.993, recent_swing_low * 0.995, entry - 2.2 * atr_5m)
+            sl = round(max(entry * 0.968, min(structural_sl, entry * 0.980)), 2)
 
             sl_pct = ((sl - entry) / entry) * 100.0
             rr_ratio = round(target_pct / max(abs(sl_pct), 0.5), 2)
