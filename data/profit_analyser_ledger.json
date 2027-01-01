@@ -1,5 +1,20 @@
 [
   {
+    "trade_id": "STK_20270101_2027-01-01_1315_0003_Top_2_Stocks_5Pct_Sniper_BAJFINANCE",
+    "recorded_at_ist": "2027-01-01 13:16:01",
+    "bucket_ist": "2027-01-01 13:15",
+    "source_page": "0003_Top_2_Stocks_5Pct_Sniper",
+    "symbol": "BAJFINANCE",
+    "side": "BUY",
+    "qty": 45,
+    "entry": 1101.8,
+    "sl": 1079.76,
+    "t1": 1123.84,
+    "t2": 1156.89,
+    "status": "OPEN",
+    "notes": "Score 67/100 | Full Bullish Alignment (Price \u20b91,101.80 > VWAP \u20b91,094.67 & 9/20/50 EMA) | Strong Trend Strength (ADX 24.0)"
+  },
+  {
     "trade_id": "TRK_20270101_131505_0002_Index_NIFTY_25300_CE",
     "recorded_at_ist": "2027-01-01 13:15:05",
     "bucket_ist": "2027-01-01 13:15",
