@@ -1,5 +1,35 @@
 [
   {
+    "trade_id": "STK_20270101_2027-01-01_1245_0003_Top_2_Stocks_5Pct_Sniper_TVSMOTOR",
+    "recorded_at_ist": "2027-01-01 12:45:03",
+    "bucket_ist": "2027-01-01 12:45",
+    "source_page": "0003_Top_2_Stocks_5Pct_Sniper",
+    "symbol": "TVSMOTOR",
+    "side": "BUY",
+    "qty": 11,
+    "entry": 4429.8,
+    "sl": 4380.81,
+    "t1": 4540.55,
+    "t2": 4651.29,
+    "status": "OPEN",
+    "notes": "Score 73/100 | Full Bullish Alignment (Price \u20b94,429.80 > VWAP \u20b94,394.00 & 9/20/50 EMA) | Strong Trend Strength (ADX 50.9)"
+  },
+  {
+    "trade_id": "STK_20270101_2027-01-01_1245_0003_Top_2_Stocks_5Pct_Sniper_GRASIM",
+    "recorded_at_ist": "2027-01-01 12:45:03",
+    "bucket_ist": "2027-01-01 12:45",
+    "source_page": "0003_Top_2_Stocks_5Pct_Sniper",
+    "symbol": "GRASIM",
+    "side": "BUY",
+    "qty": 15,
+    "entry": 3136.7,
+    "sl": 3089.65,
+    "t1": 3215.12,
+    "t2": 3293.53,
+    "status": "OPEN",
+    "notes": "Score 70/100 | Full Bullish Alignment (Price \u20b93,136.70 > VWAP \u20b93,131.36 & 9/20/50 EMA) | Trending Move Building (ADX 18.5)"
+  },
+  {
     "trade_id": "TRK_20270101_124002_0002_Index_NIFTY_25300_CE",
     "recorded_at_ist": "2027-01-01 12:40:02",
     "bucket_ist": "2027-01-01 12:40",
