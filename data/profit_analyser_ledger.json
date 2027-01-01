@@ -32026,5 +32026,28 @@
     "status": "AUTO_TRACKED",
     "exit_price": null,
     "notes": "Smart Money Red #2 | \ud83d\udcc9 Sector Outflow / Long Unwinding | Flow \u20b9-0.49 Cr"
+  },
+  {
+    "trade_id": "PKL_20270101_0932_Matched Super Signal (Top 2)_MCX.NS",
+    "recorded_at_ist": "2027-01-01 09:32:05",
+    "bucket_ist": "2027-01-01 09:32",
+    "source_page": "Matched Super Signal (Top 2)",
+    "symbol": "MCX.NS",
+    "side": "BUY",
+    "qty": 65,
+    "entry": 3955.7,
+    "sl": 3908.23,
+    "t1": 4026.9,
+    "t2": 4060.13,
+    "last_observed_px": 3955.7,
+    "max_seen_px": 3955.7,
+    "min_seen_px": 3955.7,
+    "t1_hit": false,
+    "t2_hit": false,
+    "sl_hit": false,
+    "target_status": "PENDING_TARGET",
+    "status": "AUTO_TRACKED",
+    "exit_price": null,
+    "notes": "\ud83d\udd35 FRESH INTRADAY BREAKOUT | Controlled Momentum (+2.02%) + 3.39x RVOL"
   }
 ]
