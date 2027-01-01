@@ -1515,3 +1515,4 @@ recorded_at_ist,bucket_ist,page,category,symbol,ltp,change_pct,pcr,max_pain,verd
 2027-01-01 11:01:04,2027-01-01 11:00,0002_Index,Index & Options,NIFTY_25300_WAIT,25277.15,-0.13,0.85,25300.0,"SKIP TRADE (Dip/Pullback Active (Spot ₹25,277 below 9/20 EMA or RSI falling -1.4) — CE paused)",25300.0,WAIT,133.86,107.09,210.78,242.4,
 2027-01-01 11:11:40,2027-01-01 11:10,0001_Index_Options_Alpha_Sniper,Index Options,NIFTY_25300_CE,25299.55,-0.04,0.86,25300.0,BUY CALL (CE),25300.0,CE,150.7,120.56,195.91,248.65,
 2027-01-01 11:12:06,2027-01-01 11:10,0002_Index,Index & Options,NIFTY_25300_CE,25300.0,-0.04,0.85,25300.0,CONFIRMED BUY CALL (CE),25300.0,CE,144.67,115.74,221.59,254.83,Standard BS Reference (Paste Kite Chain above for live OI)
+2027-01-01 11:15:01,2027-01-01 11:15,0002_Index,Index & Options,NIFTY_25300_CE,25292.8,-0.07,0.85,25300.0,CONFIRMED BUY CALL (CE),25300.0,CE,140.48,112.38,217.4,250.01,Standard BS Reference (Paste Kite Chain above for live OI)
